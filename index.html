@@ -2079,6 +2079,36 @@
             }
         }
 
+        function formatThaiDateTime(rawDate) {
+            if (!rawDate) return '-';
+            const str = String(rawDate).trim();
+            if (!str) return '-';
+
+            const thaiShortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+            // กรณีเป็นวันที่อย่างเดียว (YYYY-MM-DD)
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+                const [y, m, d] = str.split('-').map(Number);
+                return `${d} ${thaiShortMonths[m - 1]} ${y + 543}`;
+            }
+
+            // กรณีไม่มี timezone ให้ถือว่าเป็นเวลาไทย (+07:00)
+            const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(str)
+                ? str.replace(' ', 'T') + '+07:00'
+                : str;
+
+            const dateObj = new Date(normalized);
+            if (isNaN(dateObj.getTime())) return str;
+
+            const bkk = new Date(dateObj.getTime() + 7 * 60 * 60 * 1000);
+            const day = bkk.getUTCDate();
+            const month = thaiShortMonths[bkk.getUTCMonth()];
+            const year = bkk.getUTCFullYear() + 543;
+            const hours = String(bkk.getUTCHours()).padStart(2, '0');
+            const minutes = String(bkk.getUTCMinutes()).padStart(2, '0');
+            return `${day} ${month} ${year} ${hours}.${minutes} น.`;
+        }
+
         function renderFeedbackList() {
             const container = document.getElementById('feedbackListContainer');
             const searchQuery = (document.getElementById('feedbackSearchInput')?.value || '').toLowerCase();
@@ -2121,7 +2151,7 @@
                                 </div>
                                 <div>
                                     <div class="font-semibold text-gray-800 text-sm">${fb.name || 'ไม่ระบุชื่อ'}</div>
-                                    <div class="text-[11px] text-gray-400"><i class="fa-regular fa-clock mr-1"></i>${fb.date || '-'}</div>
+                                    <div class="text-[11px] text-gray-400"><i class="fa-regular fa-clock mr-1"></i>${formatThaiDateTime(fb.date)}</div>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
