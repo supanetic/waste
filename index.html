@@ -1,0 +1,2180 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/x-icon" href="favicon.ico">	
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>แผนที่การจัดเก็บขยะในชุมชน</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    
+    <!-- SortableJS สำหรับระบบลากและวาง -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap');
+        body { font-family: 'Kanit', sans-serif; }
+        
+        #map { z-index: 10; }
+        .info-panel { transition: transform 0.3s ease-in-out; z-index: 50; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #10b981; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #059669; }
+
+        .custom-marker {
+            background-color: #10b981; border: 2px solid white; border-radius: 50%;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3); display: flex; justify-content: center;
+            align-items: center; color: white; font-size: 14px;
+        }
+
+        .leaflet-interactive { cursor: pointer; }
+
+        .sortable-ghost { opacity: 0.4; background-color: #d1fae5 !important; }
+        .sortable-drag { cursor: grabbing !important; }
+
+        @keyframes marquee { 0% { transform: translateX(100vw); } 100% { transform: translateX(-100%); } }
+        .animate-marquee { display: inline-block; white-space: nowrap; animation: marquee 35s linear infinite; will-change: transform; }
+        .animate-marquee:hover { animation-play-state: paused; }
+        
+        .leaflet-control-layers { border: none !important; border-radius: 8px !important; box-shadow: 0 2px 10px rgba(0,0,0,0.2) !important; font-family: 'Kanit', sans-serif; }
+        
+        /* ซ่อน Scrollbar ในสไลด์ป๊อปอัพ */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* คอนเทนเนอร์ปุ่มลอย */
+        .float-buttons-wrapper {
+            position: fixed;
+            bottom: 24px;
+            z-index: 900;
+            display: flex;
+            flex-direction: column-reverse;
+            align-items: center;
+            gap: 12px;
+            transition: left 0.3s ease, right 0.3s ease, bottom 0.3s ease;
+        }
+        .float-buttons-wrapper.side-left {
+            left: 24px;
+            right: auto;
+        }
+        .float-buttons-wrapper.side-right {
+            right: 24px;
+            left: auto;
+        }
+
+        /* ปุ่มลอย Feedback */
+        .feedback-float-btn {
+            position: relative;
+            z-index: 900;
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+            border: none;
+            box-shadow: 0 4px 15px rgba(99,102,241,0.45), 0 0 0 0 rgba(99,102,241,0.4);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            transition: transform 0.3s, box-shadow 0.3s;
+            animation: feedbackPulse 2.5s infinite;
+        }
+        .feedback-float-btn:hover {
+            transform: scale(1.12);
+            box-shadow: 0 6px 25px rgba(99,102,241,0.55);
+            animation: none;
+        }
+        @keyframes feedbackPulse {
+            0%, 100% { box-shadow: 0 4px 15px rgba(99,102,241,0.45), 0 0 0 0 rgba(99,102,241,0.4); }
+            50% { box-shadow: 0 4px 15px rgba(99,102,241,0.45), 0 0 0 10px rgba(99,102,241,0); }
+        }
+        .feedback-float-btn .feedback-tooltip {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #1e1b4b;
+            color: #e0e7ff;
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            font-family: 'Kanit', sans-serif;
+        }
+        .side-left .feedback-tooltip { left: 60px; right: auto; }
+        .side-right .feedback-tooltip { right: 60px; left: auto; }
+        .feedback-float-btn:hover .feedback-tooltip { opacity: 1; }
+
+        /* ปุ่มลอย Traffy Fondue */
+        .traffy-float-btn {
+            position: relative;
+            z-index: 900;
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: #5d4037;
+            color: white;
+            border: 2px solid #ffffff;
+            box-shadow: 0 4px 15px rgba(93,64,55,0.45), 0 0 0 0 rgba(93,64,55,0.4);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            transition: transform 0.3s, box-shadow 0.3s;
+            animation: traffyPulse 2.5s infinite;
+        }
+        .traffy-float-btn i {
+            font-size: 18px;
+            transform: rotate(-15deg);
+            margin-top: 2px;
+        }
+        .traffy-float-btn span.tf-text {
+            font-size: 10px;
+            font-weight: 700;
+            line-height: 1;
+            margin-top: 2px;
+            font-family: 'Kanit', sans-serif;
+            letter-spacing: -0.5px;
+        }
+        .traffy-float-btn:hover {
+            transform: scale(1.12);
+            box-shadow: 0 6px 25px rgba(93,64,55,0.55);
+            animation: none;
+            color: white;
+        }
+        @keyframes traffyPulse {
+            0%, 100% { box-shadow: 0 4px 15px rgba(93,64,55,0.45), 0 0 0 0 rgba(93,64,55,0.4); }
+            50% { box-shadow: 0 4px 15px rgba(93,64,55,0.45), 0 0 0 10px rgba(93,64,55,0); }
+        }
+        .traffy-float-btn .traffy-tooltip {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #4e342e;
+            color: #efebe9;
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            font-family: 'Kanit', sans-serif;
+        }
+        .side-left .traffy-tooltip { left: 60px; right: auto; }
+        .side-right .traffy-tooltip { right: 60px; left: auto; }
+        .traffy-float-btn:hover .traffy-tooltip { opacity: 1; }
+
+        /* Feedback star rating */
+        .star-rating { display: flex; gap: 4px; direction: rtl; justify-content: center; }
+        .star-rating input { display: none; }
+        .star-rating label { cursor: pointer; font-size: 28px; color: #d1d5db; transition: color 0.15s, transform 0.15s; }
+        .star-rating label:hover, .star-rating label:hover ~ label,
+        .star-rating input:checked ~ label { color: #f59e0b; transform: scale(1.15); }
+
+        /* Feedback card */
+        .feedback-card {
+            border-left: 4px solid;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .feedback-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 h-screen overflow-hidden flex flex-col relative">
+
+    <!-- แบนเนอร์ประกาศด้านบนสุด -->
+    <div id="topBannerWrapper" class="w-full bg-emerald-900 text-base md:text-lg py-3 md:py-4 overflow-hidden flex items-center shrink-0 z-50 shadow-md border-b-2 border-emerald-800 tracking-wide relative">
+        <div class="animate-marquee cursor-default" id="marqueeContent">
+            <i class="fa-solid fa-spinner fa-spin text-emerald-300 mr-2"></i> <span class="text-emerald-100 font-medium">กำลังโหลดตารางจัดเก็บขยะ...</span>
+        </div>
+    </div>
+
+    <!-- Wrapper หลัก -->
+    <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative w-full">
+
+        <!-- Header / Sidebar -->
+        <div class="bg-white shadow-md z-40 w-full md:w-80 lg:w-96 flex flex-col h-auto md:h-full shrink-0 relative">
+            
+            <!-- หัวเว็บ -->
+            <div class="p-4 bg-emerald-600 text-white flex justify-between items-center shrink-0">
+                <div class="truncate pr-2">
+                    <h1 class="text-lg md:text-xl font-semibold truncate"><i class="fa-solid fa-truck-ramp-box mr-2"></i>การจัดเก็บขยะ</h1>
+                    <p class="text-emerald-100 text-[10px] md:text-sm truncate">แผนที่เส้นทางและตารางเวลาเก็บ</p>
+                </div>
+                <div class="flex gap-1.5 md:gap-2 shrink-0">
+                    <button id="btnNews" onclick="showAllNews()" class="bg-emerald-700 hover:bg-emerald-800 w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full text-xs transition shadow-inner" title="ข่าวสารและประกาศ">
+                        <i class="fa-solid fa-bullhorn text-white"></i>
+                    </button>
+                    <button id="btnTutorial" onclick="startTutorial(true)" class="bg-emerald-700 hover:bg-emerald-800 w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full text-xs transition shadow-inner" title="คำแนะนำการใช้งาน">
+                        <i class="fa-solid fa-lightbulb text-amber-300"></i>
+                    </button>
+                    <button id="btnSchedule" onclick="showScheduleTable()" class="bg-emerald-700 hover:bg-emerald-800 w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full text-xs transition shadow-inner" title="ดูตารางเวลาจัดเก็บ">
+                        <i class="fa-solid fa-table-list"></i>
+                    </button>
+                    <button id="adminToggle" onclick="requestAdminToggle()" class="bg-emerald-700 hover:bg-emerald-800 w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full text-xs transition shadow-inner" title="ผู้ดูแลระบบ">
+                        <i class="fa-solid fa-user-lock"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ช่องค้นหา -->
+            <div class="p-4 border-b shrink-0 bg-white z-20">
+                <div id="searchBoxWrapper" class="relative">
+                    <input type="text" id="searchInput" placeholder="ค้นหาสถานที่, ชื่อจุดเก็บ..." 
+                        class="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-gray-50 transition"
+                        onkeyup="handleSearch()"
+                        onfocus="if(window.innerWidth < 768) document.getElementById('locationList').classList.remove('hidden')">
+                    <i class="fa-solid fa-search absolute left-3 top-3 text-gray-400"></i>
+                </div>
+            </div>
+
+            <!-- คอนเทนเนอร์รายการสถานที่ -->
+            <div class="absolute md:static top-full left-0 w-full bg-white md:bg-gray-50 shadow-2xl md:shadow-none z-[1000] md:z-auto max-h-[55vh] md:max-h-none overflow-y-auto hidden md:block p-2 flex-1 rounded-b-xl border-b border-gray-200 md:border-none md:rounded-none" id="locationList">
+                <div class="text-center text-gray-500 py-4"><i class="fa-solid fa-spinner fa-spin mr-2"></i>กำลังโหลดข้อมูล...</div>
+            </div>
+            
+            <!-- แถบสถานะโหมด Admin -->
+            <div id="adminBanner" class="hidden bg-amber-50 border-t border-amber-200 p-3 flex flex-col gap-2 shrink-0">
+                <div class="text-amber-800 text-sm font-medium flex items-center justify-between">
+                    <span><i class="fa-solid fa-wrench mr-1"></i> โหมดผู้ดูแล <span class="text-xs font-normal text-amber-600">(แตะ <i class="fa-solid fa-grip-vertical mx-1"></i> เพื่อลาก)</span></span>
+                    <span id="drawingStatus" class="text-xs bg-amber-200 px-2 py-0.5 rounded-full hidden animate-pulse">กำลังวาดเส้น...</span>
+                </div>
+                <div class="grid grid-cols-5 gap-1 text-[10px] md:text-[11px] mb-1">
+                    <button onclick="setMode('point')" id="btnModePoint" class="py-2 px-1 border border-amber-500 bg-amber-500 text-white rounded hover:bg-amber-600 transition shadow-inner flex items-center justify-center gap-1" title="เพิ่มจุดเก็บขยะ">
+                        <i class="fa-solid fa-location-dot"></i> <span class="truncate">ทั่วไป</span>
+                    </button>
+                    <button onclick="setMode('transfer')" id="btnModeTransfer" class="py-2 px-1 border border-purple-500 text-purple-600 bg-white rounded hover:bg-purple-50 transition flex items-center justify-center gap-1" title="เพิ่มจุดพักขยะหลัก">
+                        <i class="fa-solid fa-dumpster"></i> <span class="truncate">จุดพัก</span>
+                    </button>
+                    <button onclick="setMode('bin')" id="btnModeBin" class="py-2 px-1 border border-pink-500 text-pink-600 bg-white rounded hover:bg-pink-50 transition flex items-center justify-center gap-1" title="เพิ่มจุดเก็บขยะในหมู่บ้าน">
+                        <div class="w-[1.125em] h-[1.125em] -mt-0.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full"><path d="M7 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><rect x="2" y="5" width="16" height="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h5"/><path d="M7 11v7"/><path d="M10 11v7"/><path d="M13 11v3"/><path d="M16.5 13C14 13 12 15 12 18v1a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-1c0-3-2-5-4.5-5Z"/><path d="M16.5 13 L 14.5 10 C 14.5 8.5 18.5 8.5 18.5 10 Z"/><path d="M15.5 11.5 L 14 13.5"/><path d="M17.5 11.5 L 19 13.5"/></svg></div> <span class="truncate">ถังขยะ</span>
+                    </button>
+                    <button onclick="setMode('large')" id="btnModeLarge" class="py-2 px-1 border border-rose-700 text-rose-700 bg-white rounded hover:bg-rose-50 transition flex items-center justify-center gap-1" title="เพิ่มจุดเก็บขยะชิ้นใหญ่">
+                        <i class="fa-solid fa-couch"></i> <span class="truncate">ชิ้นใหญ่</span>
+                    </button>
+                    <button onclick="setMode('route')" id="btnModeRoute" class="py-2 px-1 border border-blue-500 text-blue-600 bg-white rounded hover:bg-blue-50 transition flex items-center justify-center gap-1" title="วาดเส้นทางรถเก็บขยะ">
+                        <i class="fa-solid fa-route"></i> <span class="truncate">เส้นทาง</span>
+                    </button>
+                </div>
+                <!-- เปลี่ยนเลย์เอาต์ปุ่มแอดมินให้จัดการป๊อปอัพและดูสถิติได้คู่กัน -->
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <button onclick="openManagePopups()" class="w-full py-2 bg-white border border-purple-400 text-purple-600 rounded hover:bg-purple-50 transition font-medium shadow-sm">
+                        <i class="fa-regular fa-images"></i> จัดการป๊อปอัพ
+                    </button>
+                    <button onclick="openStatsModal()" class="w-full py-2 bg-white border border-blue-400 text-blue-600 rounded hover:bg-blue-50 transition font-medium shadow-sm">
+                        <i class="fa-solid fa-chart-line"></i> สถิติผู้เข้าชม
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <button onclick="openFeedbackAdmin()" class="w-full py-2 bg-white border border-indigo-400 text-indigo-600 rounded hover:bg-indigo-50 transition font-medium shadow-sm">
+                        <i class="fa-solid fa-inbox"></i> ดูข้อเสนอแนะ <span id="feedbackBadge" class="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1 hidden">0</span>
+                    </button>
+                    <button onclick="toggleFloatSide(event)" class="w-full py-2 bg-white border border-amber-400 text-amber-800 rounded hover:bg-amber-50 transition font-medium shadow-sm flex items-center justify-center gap-1 truncate" title="สลับตำแหน่งไอคอนลอย (ซ้าย/ขวา)">
+                        <i class="fa-solid fa-arrows-left-right text-amber-600"></i> ย้ายไอคอน: <span id="adminBannerFloatSideText" class="font-bold text-amber-700">ซ้าย</span>
+                    </button>
+                </div>
+                <button id="btnFinishRoute" onclick="showRouteForm()" class="hidden py-2 bg-emerald-500 text-white rounded hover:bg-emerald-600 transition text-sm shadow mt-1">
+                    <i class="fa-solid fa-check"></i> บันทึกเส้นทางนี้
+                </button>
+            </div>
+        </div>
+
+        <!-- แผนที่หลัก -->
+        <div class="flex-1 relative h-full">
+            <div id="map" class="w-full h-full"></div>
+            <button id="btnLocateUser" onclick="locateUser()" class="absolute bottom-[90px] right-[10px] z-[400] bg-white border border-gray-300 shadow-[0_2px_8px_rgba(0,0,0,0.2)] rounded-md text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition w-[36px] h-[36px] flex items-center justify-center group" title="ตำแหน่งของฉัน">
+                <i class="fa-solid fa-location-crosshairs text-lg group-hover:scale-110 transition-transform"></i>
+            </button>
+
+            <!-- คอนเทนเนอร์ปุ่มลอย (Traffy Fondue & Feedback) -->
+            <div id="floatButtonsWrapper" class="float-buttons-wrapper side-left select-none">
+                <!-- ปุ่มสลับฝั่ง (แสดงเฉพาะเมื่ออยู่ในโหมด Admin) -->
+                <button id="btnFloatSideToggle" onclick="toggleFloatSide(event)" class="hidden absolute -top-8 left-1/2 -translate-x-1/2 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-medium px-2.5 py-0.5 rounded-full shadow-lg border border-amber-300 transition flex items-center gap-1 cursor-grab active:cursor-grabbing z-10 whitespace-nowrap" title="คลิกหรือลากเพื่อย้ายฝั่ง (ซ้าย/ขวา)">
+                    <i class="fa-solid fa-arrows-left-right text-[10px]"></i> <span id="floatHandleText">ย้ายไปขวา</span>
+                </button>
+
+                <!-- ปุ่มลอยส่งข้อเสนอแนะ -->
+                <button id="btnFeedbackFloat" class="feedback-float-btn" onclick="openFeedbackModal(event)" title="ส่งข้อเสนอแนะ">
+                    <i class="fa-solid fa-comment-dots"></i>
+                    <span class="feedback-tooltip">ส่งข้อเสนอแนะ / คำติชม</span>
+                </button>
+
+                <!-- ปุ่มลอย Traffy Fondue -->
+                <a href="https://page.line.me/traffyfondue" target="_blank" onclick="logTraffyClick(event)" id="btnTraffyFloat" class="traffy-float-btn" title="Traffy Fondue">
+                    <i class="fa-solid fa-bullhorn"></i>
+                    <span class="tf-text">Fondue</span>
+                    <span class="traffy-tooltip">แจ้งปัญหาผ่าน Traffy Fondue</span>
+                </a>
+            </div>
+            <div id="infoPanel" class="info-panel fixed md:absolute bottom-0 md:bottom-auto md:top-4 md:right-4 w-full md:w-80 bg-white rounded-t-2xl md:rounded-xl shadow-2xl transform translate-y-full md:translate-y-0 md:opacity-0 md:pointer-events-none transition-all duration-300 max-h-[85vh] overflow-y-auto flex flex-col z-[500]">
+                <div class="w-full flex justify-center pt-3 pb-1 md:hidden" onclick="closePanel()"><div class="w-12 h-1.5 bg-gray-300 rounded-full"></div></div>
+                <div class="p-5 flex-1" id="panelContent"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ================= MODALS ================= -->
+    
+    <!-- 0. Daily Popups (ระบบแสดงป๊อปอัพหน้าแรกสำหรับผู้ใช้) ปรับ z-index ให้หน้าสุด -->
+    <div id="dailyPopupModal" class="fixed inset-0 bg-black/80 hidden z-[30000] flex items-center justify-center backdrop-blur-sm transition-opacity">
+        <div class="relative w-full max-w-lg mx-4">
+            <button onclick="closeModal('dailyPopupModal')" class="absolute -top-12 right-0 text-white hover:text-gray-300 text-4xl z-10 transition">&times;</button>
+            <div class="bg-transparent rounded-xl overflow-hidden relative shadow-[0_0_30px_rgba(0,0,0,0.5)]">
+                <!-- Carousel Container -->
+                <div id="popupCarousel" class="flex transition-transform duration-500 ease-in-out items-center cursor-grab active:cursor-grabbing" ontouchstart="handleTouchStart(event)" ontouchend="handleTouchEnd(event)" onmousedown="handleMouseDown(event)" onmouseup="handleMouseUp(event)">
+                    <!-- Images will be injected here -->
+                </div>
+                <!-- Indicators -->
+                <div id="popupIndicators" class="absolute bottom-3 left-4 right-4 flex justify-center flex-wrap gap-2 z-10 max-h-12 overflow-y-auto hide-scrollbar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Manage Popups Modal -->
+    <div id="managePopupsModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm p-4">
+        <div class="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden">
+            <div class="p-4 border-b flex justify-between items-center bg-purple-50 shrink-0">
+                <h3 class="text-lg font-bold text-purple-800"><i class="fa-regular fa-images mr-2"></i>จัดการป๊อปอัพหน้าแรก</h3>
+                <button onclick="closeModal('managePopupsModal')" class="text-gray-500 hover:bg-gray-200 w-8 h-8 rounded-full transition flex justify-center items-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="overflow-y-auto flex-1 p-4 bg-gray-50">
+                <button onclick="openPopupForm()" class="w-full mb-4 py-3 border-2 border-dashed border-purple-300 text-purple-600 bg-white rounded-lg hover:bg-purple-50 transition font-medium">
+                    <i class="fa-solid fa-plus mr-1"></i> เพิ่มป๊อปอัพใหม่
+                </button>
+                <div id="popupsListContainer" class="space-y-3">
+                    <!-- Popups list injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Stats Modal (สถิติผู้เข้าชม) -->
+    <div id="statsModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm p-4">
+        <div class="bg-white rounded-xl w-full max-w-md shadow-2xl flex flex-col overflow-hidden max-h-[90vh]">
+            <div class="p-4 border-b flex justify-between items-center bg-blue-50 shrink-0">
+                <h3 class="text-lg font-bold text-blue-800"><i class="fa-solid fa-chart-line mr-2"></i>สถิติผู้เข้าชมเว็บไซต์</h3>
+                <button onclick="closeModal('statsModal')" class="text-gray-500 hover:bg-gray-200 w-8 h-8 rounded-full transition flex justify-center items-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 bg-gray-50 flex-1 overflow-y-auto">
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm text-center">
+                        <div class="text-gray-500 text-xs font-bold mb-1">เข้าชมวันนี้</div>
+                        <div class="text-3xl font-black text-blue-600" id="statToday">0</div>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm text-center">
+                        <div class="text-gray-500 text-xs font-bold mb-1">เข้าชมทั้งหมด</div>
+                        <div class="text-3xl font-black text-emerald-600" id="statTotal">0</div>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm text-center">
+                        <div class="text-gray-500 text-[10px] font-bold mb-1">คลิก Traffy วันนี้</div>
+                        <div class="text-2xl font-black text-amber-600" id="statTraffyToday">0</div>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm text-center">
+                        <div class="text-gray-500 text-[10px] font-bold mb-1">คลิก Traffy รวม</div>
+                        <div class="text-2xl font-black text-amber-700" id="statTraffyTotal">0</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="bg-gray-100 text-gray-700 text-xs font-bold p-3 border-b"><i class="fa-solid fa-clock-rotate-left mr-1"></i> ประวัติย้อนหลัง</div>
+                    <div class="max-h-60 overflow-y-auto" id="statHistory">
+                        <!-- History injected here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Edit Popup Form Modal -->
+    <div id="popupFormModal" class="fixed inset-0 bg-black/70 hidden z-[1100] flex items-center justify-center backdrop-blur-md p-4">
+        <div class="bg-white rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div class="p-4 border-b bg-purple-600 text-white flex justify-between items-center">
+                <h3 class="font-bold"><i class="fa-solid fa-pen-to-square mr-2"></i>ตั้งค่าป๊อปอัพ</h3>
+                <button onclick="closeModal('popupFormModal')" class="text-white hover:text-gray-200 w-8 h-8 flex justify-center items-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="savePopupData(event)" class="p-5 space-y-4 text-sm">
+                <input type="hidden" id="pop_id">
+                <div>
+                    <label class="block text-gray-700 font-bold mb-1">URL รูปภาพ (ลิงก์ภาพ) *</label>
+                    <input type="url" id="pop_img" required placeholder="https://example.com/image.png" class="w-full border p-2 rounded-lg bg-gray-50 focus:ring-2 focus:ring-purple-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-bold mb-1">วันที่ต้องการให้แสดง *</label>
+                    <p class="text-[11px] text-gray-500 mb-2">สามารถระบุได้หลายวัน คั่นด้วยลูกน้ำ (,) เช่น 2026-04-30, 2026-05-01</p>
+                    <div class="flex gap-2 mb-2">
+                        <input type="date" id="pop_date_picker" class="border p-2 rounded-lg flex-1 bg-gray-50 outline-none">
+                        <button type="button" onclick="appendDateToPopup()" class="bg-purple-100 text-purple-700 border border-purple-300 px-3 rounded-lg hover:bg-purple-200 transition whitespace-nowrap"><i class="fa-solid fa-plus"></i> เพิ่มวัน</button>
+                    </div>
+                    <textarea id="pop_dates" rows="2" required class="w-full border p-2 rounded-lg bg-gray-50 focus:ring-2 focus:ring-purple-500 outline-none" placeholder="YYYY-MM-DD"></textarea>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('popupFormModal')" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 transition">ยกเลิก</button>
+                    <button type="submit" id="btnSavePopup" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 shadow transition flex items-center min-w-[100px] justify-center"><i class="fa-solid fa-save mr-2"></i> บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Other Existing Modals (Password, Delete, Schedule, Rename Zone, Tutorial) -->
+    <div id="passwordModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-6 rounded-xl w-80 shadow-2xl transform scale-95 transition-transform">
+            <h3 class="text-lg font-bold mb-2 text-gray-800"><i class="fa-solid fa-lock text-emerald-600 mr-2"></i>ผู้ดูแลระบบ</h3>
+            <p class="text-xs text-gray-500 mb-4">เข้าระบบเพื่ออัพเดทข้อมูลหรือตั้งค่าป๊อปอัพ</p>
+            <input type="password" id="adminPassword" class="w-full border p-2 rounded-lg mb-4 focus:ring-2 focus:ring-emerald-500 outline-none bg-gray-50" placeholder="รหัสผ่าน">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('passwordModal')" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg text-sm hover:bg-gray-200 transition">ยกเลิก</button>
+                <button id="btnLogin" onclick="verifyPassword()" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 shadow flex items-center justify-center min-w-[100px] transition">
+                    <i id="btnLoginIcon" class="hidden"></i> <span id="btnLoginText">เข้าสู่ระบบ</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="confirmModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-xl w-80 shadow-2xl">
+            <h3 class="text-lg font-bold mb-2 text-red-600"><i class="fa-solid fa-triangle-exclamation mr-2"></i>ยืนยันการลบ</h3>
+            <p class="text-sm text-gray-600 mb-6" id="confirmText">คุณต้องการลบข้อมูลนี้ใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('confirmModal')" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg text-sm hover:bg-gray-200 transition">ยกเลิก</button>
+                <button id="confirmDeleteBtn" class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 shadow transition">ลบข้อมูล</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="scheduleModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm transition-opacity p-4">
+        <div class="bg-white rounded-xl w-full max-w-5xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden">
+            <div class="p-4 border-b flex justify-between items-center bg-emerald-50 shrink-0">
+                <h3 class="text-lg font-bold text-emerald-800"><i class="fa-solid fa-calendar-days mr-2"></i>ตารางเวลาการจัดเก็บขยะ</h3>
+                <button onclick="closeModal('scheduleModal')" class="text-gray-500 hover:bg-gray-200 w-8 h-8 rounded-full transition flex justify-center items-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="overflow-x-auto overflow-y-auto flex-1 p-0 relative">
+                <table class="w-full text-left border-collapse text-sm min-w-[600px]">
+                    <thead class="sticky top-0 bg-white shadow-sm z-10">
+                        <tr class="text-gray-700 bg-gray-100">
+                            <th class="p-3 border-b text-center w-16">ประเภท</th>
+                            <th class="p-3 border-b">สถานที่ / เส้นทาง</th>
+                            <th class="p-3 border-b">วันและเวลาจัดเก็บ</th>
+                            <th class="p-3 border-b">ผู้รับผิดชอบ</th>
+                            <th class="p-3 border-b text-center admin-col hidden w-24">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scheduleTableBody"></tbody>
+                </table>
+            </div>
+            <div class="p-4 border-t bg-gray-50 flex justify-between items-center shrink-0">
+                <div class="text-xs text-gray-500 font-medium" id="scheduleCount">รวม 0 รายการ</div>
+                <button class="hidden px-4 py-2 bg-amber-500 text-white rounded-lg text-sm hover:bg-amber-600 shadow admin-col transition" onclick="closeModal('scheduleModal'); showToast('คลิกบนแผนที่เพื่อเพิ่มจุดจัดเก็บ จุดพักขยะ หรือสลับไปวาดเส้นทาง', false);">
+                    <i class="fa-solid fa-location-dot mr-1"></i> เพิ่มข้อมูลบนแผนที่
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="renameZoneModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-6 rounded-xl w-80 shadow-2xl">
+            <h3 class="text-lg font-bold mb-2 text-gray-800"><i class="fa-solid fa-pen-to-square text-amber-500 mr-2"></i>เปลี่ยนชื่อกลุ่ม/ชุมชน</h3>
+            <p class="text-xs text-gray-500 mb-4">ชื่อกลุ่มเดิม: <span id="oldZoneNameDisplay" class="font-bold text-emerald-700 text-sm"></span></p>
+            <form onsubmit="executeRenameZone(event)">
+                <input type="hidden" id="oldZoneInput">
+                <input type="text" id="newZoneInput" required class="w-full border p-2 rounded-lg mb-4 focus:ring-2 focus:ring-emerald-500 outline-none bg-gray-50" placeholder="พิมพ์ชื่อกลุ่มใหม่...">
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('renameZoneModal')" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg text-sm hover:bg-gray-200 transition">ยกเลิก</button>
+                    <button type="submit" id="btnRenameZone" class="px-4 py-2 bg-amber-500 text-white rounded-lg text-sm hover:bg-amber-600 shadow transition flex items-center justify-center min-w-[80px]">บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="tutorialOverlay" class="fixed inset-0 z-[9998] hidden pointer-events-none overflow-hidden">
+        <div id="tutorialHighlight" class="absolute border-4 border-emerald-400 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.65)] transition-all duration-500 ease-in-out"></div>
+    </div>
+    
+    <div id="tutorialTooltip" class="fixed z-[9999] hidden bg-white rounded-2xl shadow-2xl p-5 w-72 md:w-80 transition-all duration-500 ease-in-out flex flex-col gap-2 pointer-events-auto border-2 border-emerald-100">
+        <h3 id="tutTitle" class="font-bold text-emerald-700 text-base md:text-lg flex items-center gap-2"><i class="fa-solid fa-circle-info"></i> <span>Title</span></h3>
+        <p id="tutText" class="text-sm text-gray-600 leading-relaxed">Text</p>
+        <div class="flex justify-between items-center mt-3 pt-3 border-t border-gray-100">
+            <span id="tutStep" class="text-xs text-emerald-700 font-bold bg-emerald-50 border border-emerald-100 px-3 py-1 rounded-full shadow-inner">1/5</span>
+            <div class="flex gap-2 items-center">
+                <button onclick="endTutorial()" class="text-xs text-gray-400 hover:text-gray-700 px-2 py-1 font-medium transition">ข้าม</button>
+                <button onclick="prevTutorialStep()" id="tutPrevBtn" class="hidden text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg shadow-sm font-medium transition active:scale-95"><i class="fa-solid fa-arrow-left mr-1"></i> ย้อนกลับ</button>
+                <button onclick="nextTutorialStep()" id="tutNextBtn" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-md font-medium transition active:scale-95">ต่อไป <i class="fa-solid fa-arrow-right ml-1"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal ส่งข้อเสนอแนะ (ผู้ใช้ทั่วไป) -->
+    <div id="feedbackModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm p-4 transition-opacity">
+        <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden transform transition-transform">
+            <div class="p-5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex justify-between items-center">
+                <div>
+                    <h3 class="font-bold text-lg"><i class="fa-solid fa-comment-dots mr-2"></i>ส่งข้อเสนอแนะ</h3>
+                    <p class="text-indigo-100 text-xs mt-0.5">ความคิดเห็นของคุณช่วยให้เราพัฒนาได้ดียิ่งขึ้น</p>
+                </div>
+                <button onclick="closeModal('feedbackModal')" class="text-white/80 hover:text-white w-8 h-8 flex justify-center items-center rounded-full hover:bg-white/20 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="submitFeedback(event)" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-gray-700 text-sm font-bold mb-1.5"><i class="fa-solid fa-user text-indigo-400 mr-1"></i> ชื่อผู้ส่ง <span class="text-gray-400 font-normal text-xs">(ไม่จำเป็น)</span></label>
+                    <input type="text" id="fb_name" placeholder="ชื่อของคุณ หรือ ไม่ระบุชื่อ" class="w-full border border-gray-200 px-4 py-2.5 rounded-xl bg-gray-50 focus:ring-2 focus:ring-indigo-400 focus:border-transparent outline-none transition text-sm">
+                </div>
+                <div>
+                    <label class="block text-gray-700 text-sm font-bold mb-1.5"><i class="fa-solid fa-tag text-indigo-400 mr-1"></i> หมวดหมู่ *</label>
+                    <select id="fb_category" required class="w-full border border-gray-200 px-4 py-2.5 rounded-xl bg-gray-50 focus:ring-2 focus:ring-indigo-400 focus:border-transparent outline-none transition text-sm">
+                        <option value="" disabled selected>-- เลือกหมวดหมู่ --</option>
+                        <option value="ข้อเสนอแนะ">💡 ข้อเสนอแนะ</option>
+                        <option value="คำติชม">💬 คำติชม</option>
+                        <option value="แจ้งปัญหา">⚠️ แจ้งปัญหา</option>
+                        <option value="ชมเชย">🌟 ชมเชย</option>
+                        <option value="อื่นๆ">📌 อื่นๆ</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-700 text-sm font-bold mb-1.5"><i class="fa-solid fa-pen-fancy text-indigo-400 mr-1"></i> ข้อความ *</label>
+                    <textarea id="fb_message" rows="4" required placeholder="พิมพ์ข้อเสนอแนะหรือคำติชมของคุณที่นี่..." class="w-full border border-gray-200 px-4 py-2.5 rounded-xl bg-gray-50 focus:ring-2 focus:ring-indigo-400 focus:border-transparent outline-none transition text-sm resize-none"></textarea>
+                </div>
+                <div>
+                    <label class="block text-gray-700 text-sm font-bold mb-2 text-center"><i class="fa-solid fa-star text-amber-400 mr-1"></i> ให้คะแนนความพึงพอใจ</label>
+                    <div class="star-rating flex justify-center">
+                        <input type="radio" name="fb_rating" id="star5" value="5"><label for="star5" title="ดีมาก">★</label>
+                        <input type="radio" name="fb_rating" id="star4" value="4"><label for="star4" title="ดี">★</label>
+                        <input type="radio" name="fb_rating" id="star3" value="3" checked><label for="star3" title="ปานกลาง">★</label>
+                        <input type="radio" name="fb_rating" id="star2" value="2"><label for="star2" title="พอใช้">★</label>
+                        <input type="radio" name="fb_rating" id="star1" value="1"><label for="star1" title="ต้องปรับปรุง">★</label>
+                    </div>
+                </div>
+                <div class="pt-2 flex gap-2">
+                    <button type="button" onclick="closeModal('feedbackModal')" class="flex-1 px-4 py-2.5 bg-gray-100 text-gray-600 rounded-xl text-sm hover:bg-gray-200 transition font-medium">ยกเลิก</button>
+                    <button type="submit" id="btnSubmitFeedback" class="flex-1 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl text-sm hover:from-indigo-700 hover:to-purple-700 shadow-lg shadow-indigo-200 transition font-medium flex items-center justify-center">
+                        <i class="fa-solid fa-paper-plane mr-2"></i> ส่งข้อเสนอแนะ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal ดูข้อเสนอแนะ (Admin) -->
+    <div id="feedbackAdminModal" class="fixed inset-0 bg-black/60 hidden z-[1000] flex items-center justify-center backdrop-blur-sm p-4">
+        <div class="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden">
+            <div class="p-4 border-b flex justify-between items-center bg-indigo-50 shrink-0">
+                <div>
+                    <h3 class="text-lg font-bold text-indigo-800"><i class="fa-solid fa-inbox mr-2"></i>ข้อเสนอแนะและคำติชม</h3>
+                    <p class="text-xs text-indigo-500 mt-0.5">ข้อความจากผู้ใช้งานทั้งหมด</p>
+                </div>
+                <button onclick="closeModal('feedbackAdminModal')" class="text-gray-500 hover:bg-gray-200 w-8 h-8 rounded-full transition flex justify-center items-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-3 bg-white border-b flex items-center gap-2 shrink-0">
+                <div class="flex-1 relative">
+                    <input type="text" id="feedbackSearchInput" placeholder="ค้นหาข้อความ..." class="w-full pl-9 pr-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-400 outline-none bg-gray-50 transition" onkeyup="renderFeedbackList()">
+                    <i class="fa-solid fa-search absolute left-3 top-2.5 text-gray-400 text-sm"></i>
+                </div>
+                <select id="feedbackFilterCategory" class="border rounded-lg px-3 py-2 text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-400 outline-none" onchange="renderFeedbackList()">
+                    <option value="all">ทั้งหมด</option>
+                    <option value="ข้อเสนอแนะ">💡 ข้อเสนอแนะ</option>
+                    <option value="คำติชม">💬 คำติชม</option>
+                    <option value="แจ้งปัญหา">⚠️ แจ้งปัญหา</option>
+                    <option value="ชมเชย">🌟 ชมเชย</option>
+                    <option value="อื่นๆ">📌 อื่นๆ</option>
+                </select>
+            </div>
+            <div class="overflow-y-auto flex-1 p-4 bg-gray-50" id="feedbackListContainer">
+                <div class="text-center text-gray-500 py-10">กำลังโหลด...</div>
+            </div>
+            <div class="p-3 border-t bg-white flex justify-between items-center shrink-0">
+                <div class="text-xs text-gray-500 font-medium" id="feedbackCount">รวม 0 รายการ</div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-400">⭐ เฉลี่ย: <span id="feedbackAvgRating" class="font-bold text-amber-600">-</span></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast แจ้งเตือน -->
+    <div id="toast" class="fixed top-4 right-4 bg-gray-800 text-white px-4 py-2 rounded shadow-lg transform transition-transform duration-300 translate-y-[-150%] z-[40000] flex items-center gap-2">
+        <span id="toastMsg"></span>
+    </div>
+
+    <!-- Javascript หลักของระบบ -->
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbxjKS-K3tYte5tpFPKsgdtLpHbx1jqkvdtRFvYxxjiB57rx8ZsIOCZnPnLixPYJ2oruPg/exec"; 
+        const SVG_BIN_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full"><path d="M7 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><rect x="2" y="5" width="16" height="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h5"/><path d="M7 11v7"/><path d="M10 11v7"/><path d="M13 11v3"/><path d="M16.5 13C14 13 12 15 12 18v1a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-1c0-3-2-5-4.5-5Z"/><path d="M16.5 13 L 14.5 10 C 14.5 8.5 18.5 8.5 18.5 10 Z"/><path d="M15.5 11.5 L 14 13.5"/><path d="M17.5 11.5 L 19 13.5"/></svg>`;
+
+        const ADMIN_SESSION_KEY = 'garbage_map_admin_session';
+        const SESSION_HOURS = 3; 
+        let sessionTimeout;
+
+        let map, markersGroup, routesGroup;
+        let locationsData = [];
+        let popupsData = []; // เก็บข้อมูลป๊อปอัพ
+        let siteStats = { total: 0, today: 0, history: [] }; // เก็บข้อมูลสถิติเว็บ
+        let feedbackData = []; // เก็บข้อมูลข้อเสนอแนะ/คำติชม
+        let isAdminMode = false;
+        
+        let layerMap = {}; 
+        let currentHighlightId = null; 
+        let groupToggleState = {}; 
+
+        let userMarker = null, userCircle = null;
+
+        const ROUTE_PALETTE = ['#3b82f6', '#ef4444', '#10b981', '#8b5cf6', '#f97316', '#ec4899', '#06b6d4'];
+        let routeColorMap = {};
+        let routeColorIndex = 0;
+
+        let adminAction = 'point'; 
+        let currentTempMarker = null; 
+        let isDrawingRoute = false;
+        let routePoints = [];
+        let tempPolyline = null;
+        let itemToDelete = null;
+        let isDeletingPopup = false;
+        
+        // ข้อมูลจำลอง (Mock Data)
+        const mockData = [
+            { id: "1", name: "ชุมชนบางคอแหลม|จุดรวมขยะ ซอย 1", lat: 13.7563, lng: 100.5018, schedule: "จันทร์, พุธ, ศุกร์ (08:00)", responsible: "นายสมชาย ใจดี", details: "แยกขยะเปียกและแห้ง" },
+            { id: "2", name: "ชุมชนบางคอแหลม|หน้าสวนสาธารณะ", lat: 13.7580, lng: 100.5040, schedule: "อังคาร, พฤหัส, เสาร์ (09:00)", responsible: "นายมานะ อดทน", details: "มีถังขยะอันตราย" },
+            { id: "3", name: "ตลาดสดเทศบาล", lat: 13.7540, lng: 100.5060, schedule: "ทุกวัน (18:00)", responsible: "เทศบาล", details: "ไม่มีกลุ่ม จะถูกปัดไปทั่วไป" },
+            { id: "transfer_1", name: "ชุมชนห้องเย็น|จุดพักขยะหลักประจำชุมชน", lat: 13.7555, lng: 100.5030, schedule: "ทุกวัน (06:00 และ 18:00)", responsible: "ศูนย์บริหารจัดการขยะ", details: "จุดพักขยะสำหรับรอรถบรรทุกขนาดใหญ่เข้าเก็บรวบรวม" },
+            { id: "route_1", name: "ชุมชนบางคอแหลม|เส้นทางรถขยะสาย A", lat: "[[13.7550,100.5010],[13.7563,100.5018],[13.7580,100.5040]]", lng: "", schedule: "ทุกวัน (07:00)", responsible: "ทีมงานเทศบาล", details: "รถเก็บขยะคันสีเขียว ทะเบียน 1234" }
+        ];
+
+        // Helper สำหรับหาวันที่ปัจจุบันของประเทศไทย (Format: YYYY-MM-DD)
+        function getThailandDateString() {
+            const d = new Date();
+            d.setUTCHours(d.getUTCHours() + 7);
+            return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+        }
+
+        function normalizeDates(rawDates) {
+            if (!rawDates) return '';
+            return String(rawDates).split(',').map(d => {
+                let str = d.trim();
+                if (str.includes('T')) {
+                    try {
+                        const dateObj = new Date(str);
+                        if (isNaN(dateObj.getTime())) return str;
+                        dateObj.setUTCHours(dateObj.getUTCHours() + 7);
+                        return dateObj.getUTCFullYear() + '-' + 
+                               String(dateObj.getUTCMonth() + 1).padStart(2, '0') + '-' + 
+                               String(dateObj.getUTCDate()).padStart(2, '0');
+                    } catch(e) { return str; }
+                }
+                return str;
+            }).join(', ');
+        }
+
+        const todayStr = getThailandDateString();
+        const mockPopups = [
+            { id: 'p1', imageUrl: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?auto=format&fit=crop&q=80&w=800&h=500', dates: todayStr },
+            { id: 'p2', imageUrl: 'https://images.unsplash.com/photo-1604187351574-c75ca79f5807?auto=format&fit=crop&q=80&w=800&h=500', dates: todayStr + ', 2026-12-31' }
+        ];
+
+        // Mock data สำหรับข้อเสนอแนะ
+        const mockFeedback = [
+            { id: 'fb1', name: 'นายสมศักดิ์', category: 'ข้อเสนอแนะ', message: 'อยากให้เพิ่มจุดทิ้งขยะแถวซอย 5 ครับ เพราะชาวบ้านในซอยต้องเดินไกลมาก', rating: 4, date: todayStr + ' 10:30' },
+            { id: 'fb2', name: 'ไม่ระบุชื่อ', category: 'แจ้งปัญหา', message: 'วันพุธไม่มีรถมาเก็บขยะเลยครับ ทั้งที่ตารางเขียนว่ามี', rating: 2, date: todayStr + ' 08:15' },
+            { id: 'fb3', name: 'คุณแม่บ้าน', category: 'ชมเชย', message: 'ขอบคุณที่ทำแผนที่ขึ้นมาค่ะ สะดวกมากเลย รู้ตารางเวลาล่วงหน้าได้', rating: 5, date: '2026-05-25 14:22' },
+            { id: 'fb4', name: 'ลุงประสิทธิ์', category: 'คำติชม', message: 'เส้นทางรถขยะสาย A ควรเพิ่มรอบช่วงเย็นด้วยครับ ตอนเย็นคนทิ้งขยะเยอะ', rating: 3, date: '2026-05-24 16:45' }
+        ];
+
+        // ======================= ระบบสลับตำแหน่งไอคอนลอย (ซ้าย / ขวา) =======================
+        const FLOAT_SIDE_KEY = 'garbage_map_float_side';
+        let currentFloatSide = localStorage.getItem(FLOAT_SIDE_KEY) || 'left';
+        let wasFloatDragged = false;
+
+        function applyFloatButtonsSide(side) {
+            if (side !== 'left' && side !== 'right') side = 'left';
+            currentFloatSide = side;
+            localStorage.setItem(FLOAT_SIDE_KEY, side);
+
+            const wrapper = document.getElementById('floatButtonsWrapper');
+            const locateBtn = document.getElementById('btnLocateUser');
+            const sideText = document.getElementById('adminBannerFloatSideText');
+            const handleText = document.getElementById('floatHandleText');
+
+            if (wrapper) {
+                if (side === 'right') {
+                    wrapper.classList.remove('side-left');
+                    wrapper.classList.add('side-right');
+                    wrapper.style.left = 'auto';
+                    wrapper.style.right = '24px';
+                } else {
+                    wrapper.classList.remove('side-right');
+                    wrapper.classList.add('side-left');
+                    wrapper.style.right = 'auto';
+                    wrapper.style.left = '24px';
+                }
+            }
+
+            if (locateBtn) {
+                locateBtn.style.bottom = side === 'right' ? '156px' : '90px';
+            }
+
+            if (sideText) {
+                sideText.innerText = side === 'right' ? 'ขวา' : 'ซ้าย';
+            }
+            if (handleText) {
+                handleText.innerText = side === 'right' ? 'ย้ายไปซ้าย' : 'ย้ายไปขวา';
+            }
+        }
+
+        function toggleFloatSide(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            const newSide = currentFloatSide === 'left' ? 'right' : 'left';
+            applyFloatButtonsSide(newSide);
+            showToast(`ย้ายตำแหน่งไอคอนลอยไปฝั่ง${newSide === 'right' ? 'ขวา' : 'ซ้าย'}แล้ว`);
+        }
+
+        function initFloatDrag() {
+            const wrapper = document.getElementById('floatButtonsWrapper');
+            const handle = document.getElementById('btnFloatSideToggle');
+            if (!wrapper) return;
+
+            let isDragging = false;
+            let startX = 0;
+
+            function onStart(e) {
+                if (!isAdminMode) return;
+                isDragging = true;
+                wasFloatDragged = false;
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                startX = clientX;
+                wrapper.style.transition = 'none';
+            }
+
+            function onMove(e) {
+                if (!isDragging || !isAdminMode) return;
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const diffX = clientX - startX;
+                if (Math.abs(diffX) > 8) {
+                    wasFloatDragged = true;
+                }
+                if (wasFloatDragged) {
+                    const newLeft = clientX - 26;
+                    wrapper.style.left = `${Math.max(10, Math.min(window.innerWidth - 65, newLeft))}px`;
+                    wrapper.style.right = 'auto';
+                }
+            }
+
+            function onEnd(e) {
+                if (!isDragging) return;
+                isDragging = false;
+                wrapper.style.transition = '';
+
+                if (wasFloatDragged) {
+                    const endX = e.changedTouches ? e.changedTouches[0].clientX : (e.clientX || startX);
+                    const newSide = endX > (window.innerWidth / 2) ? 'right' : 'left';
+                    applyFloatButtonsSide(newSide);
+                    showToast(`ย้ายตำแหน่งไอคอนลอยไปฝั่ง${newSide === 'right' ? 'ขวา' : 'ซ้าย'}แล้ว`);
+                    setTimeout(() => { wasFloatDragged = false; }, 100);
+                } else {
+                    applyFloatButtonsSide(currentFloatSide);
+                }
+            }
+
+            if (handle) {
+                handle.addEventListener('mousedown', onStart);
+                handle.addEventListener('touchstart', onStart, { passive: true });
+            }
+            wrapper.addEventListener('mousedown', onStart);
+            wrapper.addEventListener('touchstart', onStart, { passive: true });
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('touchmove', onMove, { passive: true });
+
+            document.addEventListener('mouseup', onEnd);
+            document.addEventListener('touchend', onEnd);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();             
+            checkAdminSession();   
+            loadData();
+            logVisit(); // บันทึกสถิติเมื่อหน้าเว็บโหลด
+            applyFloatButtonsSide(currentFloatSide);
+            initFloatDrag();
+        });
+
+        // ======================= ระบบสถิติผู้เข้าชม (เพิ่มใหม่) =======================
+        async function logVisit() {
+            // นับ 1 วิว ต่อ 1 เซสชันการเปิดใช้งาน (รีเฟรชรัวๆ จะไม่นับเพิ่ม)
+            if (sessionStorage.getItem('garbage_map_visited')) return;
+            if (!GAS_URL) return; 
+
+            try {
+                // ส่งค่าแบบไม่แคร์ Response ให้ทำงานพื้นหลังเงียบๆ
+                await fetch(GAS_URL, { 
+                    method: 'POST', mode: 'no-cors', 
+                    headers: { 'Content-Type': 'application/json' }, 
+                    body: JSON.stringify({ action: 'log_visit' }) 
+                });
+                sessionStorage.setItem('garbage_map_visited', 'true');
+            } catch(e) {}
+        }
+        
+        async function logTraffyClick(e) {
+            if (wasFloatDragged) {
+                if (e) e.preventDefault();
+                return false;
+            }
+            if (!GAS_URL) return; 
+            try {
+                await fetch(GAS_URL, { 
+                    method: 'POST', mode: 'no-cors', 
+                    headers: { 'Content-Type': 'application/json' }, 
+                    body: JSON.stringify({ action: 'log_traffy' }) 
+                });
+            } catch(e) {}
+        }
+
+        function openStatsModal() {
+            const todayStr = getThailandDateString();
+            let actualTodayCount = 0;
+            let actualTraffyToday = 0;
+            let histHtml = '';
+
+            if (siteStats.history.length === 0) {
+                document.getElementById('statToday').innerText = siteStats.today || 0;
+                document.getElementById('statTraffyToday').innerText = siteStats.traffyToday || 0;
+                histHtml = '<div class="p-4 text-center text-gray-500 text-xs">ยังไม่มีข้อมูลประวัติย้อนหลัง</div>';
+            } else {
+                const thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+                let monthlyStats = {};
+
+                // จัดกลุ่มประวัติการเข้าชมแบบรายเดือน และคำนวณยอดวันนี้ใหม่ให้แม่นยำ
+                siteStats.history.forEach(h => {
+                    // ลบข้อความในวงเล็บทิ้ง ป้องกันเบราว์เซอร์อ่านไม่ออก
+                    let cleanDateStr = String(h.date).replace(/\(.*?\)/g, "").trim(); 
+                    let d = new Date(cleanDateStr);
+                    let countVal = Number(h.count) || 0;
+                    let tCountVal = Number(h.traffyCount) || 0;
+                    
+                    if (!isNaN(d.getTime())) {
+                        // ปรับให้เป็นเวลาไทยเพื่อเช็คว่าเป็น "วันนี้" หรือไม่
+                        const bkkTime = new Date(d.toLocaleString("en-US", {timeZone: "Asia/Bangkok"}));
+                        const entryDateStr = bkkTime.getFullYear() + '-' + String(bkkTime.getMonth() + 1).padStart(2, '0') + '-' + String(bkkTime.getDate()).padStart(2, '0');
+                        
+                        // ถ้าตรงกับวันนี้ ให้บวกยอดเพิ่มเข้าไปที่เข้าชมวันนี้
+                        if (entryDateStr === todayStr) {
+                            actualTodayCount += countVal;
+                            actualTraffyToday += tCountVal;
+                        }
+
+                        let m = bkkTime.getMonth();
+                        let y = bkkTime.getFullYear();
+                        let thaiYear = y + 543; // แปลง ค.ศ. เป็น พ.ศ.
+                        
+                        // ใช้ YYYY-MM เป็น Key เพื่อให้เรียงลำดับจากใหม่ไปเก่าได้
+                        let sortKey = `${y}-${String(m).padStart(2, '0')}`;
+                        let displayLabel = `${thaiMonths[m]} ${thaiYear}`;
+
+                        if (!monthlyStats[sortKey]) {
+                            monthlyStats[sortKey] = { label: displayLabel, count: 0, traffyCount: 0 };
+                        }
+                        monthlyStats[sortKey].count += countVal; 
+                        monthlyStats[sortKey].traffyCount += tCountVal; 
+                    } else {
+                        // Fallback กรณีแปลงวันที่ไม่ได้ แต่ข้อความตรงกับวันนี้
+                        if (String(h.date).includes(todayStr)) {
+                            actualTodayCount += countVal;
+                            actualTraffyToday += tCountVal;
+                        }
+                    }
+                });
+
+                let sortedMonths = Object.keys(monthlyStats).sort().reverse();
+
+                if (sortedMonths.length === 0) {
+                    histHtml = '<div class="p-4 text-center text-gray-500 text-xs">รูปแบบข้อมูลวันที่ไม่ถูกต้อง</div>';
+                } else {
+                    sortedMonths.forEach(key => {
+                        let item = monthlyStats[key];
+                        histHtml += `
+                        <div class="flex justify-between items-center p-3 border-b border-gray-100 last:border-0 text-sm hover:bg-blue-50/50 transition">
+                            <span class="text-gray-600"><i class="fa-regular fa-calendar-days mr-2 text-blue-400"></i>${item.label}</span>
+                            <div class="text-right">
+                                <span class="font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded-full text-xs mr-1">${item.count} วิว</span>
+                                <span class="font-bold text-amber-800 bg-amber-50 border border-amber-100 px-2 py-0.5 rounded-full text-[10px]">Traffy ${item.traffyCount}</span>
+                            </div>
+                        </div>`;
+                    });
+                }
+                
+                // ใช้ตัวเลขที่คำนวณได้อย่างแม่นยำมาแสดงผลเป็น "ยอดวันนี้"
+                document.getElementById('statToday').innerText = actualTodayCount > 0 ? actualTodayCount : (siteStats.today || 0);
+                document.getElementById('statTraffyToday').innerText = actualTraffyToday > 0 ? actualTraffyToday : (siteStats.traffyToday || 0);
+            }
+            
+            document.getElementById('statTotal').innerText = siteStats.total || 0;
+            document.getElementById('statTraffyTotal').innerText = siteStats.traffyTotal || 0;
+            document.getElementById('statHistory').innerHTML = histHtml;
+            document.getElementById('statsModal').classList.remove('hidden');
+        }
+
+        function hideMobileList() {
+            if (window.innerWidth < 768) document.getElementById('locationList').classList.add('hidden');
+        }
+
+        function parseLocationName(rawName) {
+            if (!rawName) return { zone: 'ทั่วไป', name: 'ไม่มีชื่อ' };
+            const parts = rawName.split('|');
+            if (parts.length >= 2 && parts[0].trim() !== '') return { zone: parts[0].trim(), name: parts.slice(1).join('|').trim() };
+            return { zone: 'ทั่วไป', name: rawName.trim() };
+        }
+
+        function getDisplayName(rawName) {
+            const parsed = parseLocationName(rawName);
+            if (parsed.zone === 'ทั่วไป') return parsed.name;
+            return `${parsed.zone} - ${parsed.name}`;
+        }
+
+        function getZoneId(zone) {
+            return 'z_' + btoa(unescape(encodeURIComponent(zone))).replace(/=/g, '').replace(/\+/g, '').replace(/\//g, '');
+        }
+
+        window.toggleGroup = function(zoneStr, zId) {
+            groupToggleState[zoneStr] = !groupToggleState[zoneStr];
+            const groupDiv = document.getElementById(zId);
+            const icon = document.getElementById('icon-' + zId);
+            
+            if (groupToggleState[zoneStr]) {
+                groupDiv.classList.remove('hidden');
+                if(icon) { icon.classList.remove('fa-chevron-down'); icon.classList.add('fa-chevron-up'); }
+            } else {
+                groupDiv.classList.add('hidden');
+                if(icon) { icon.classList.remove('fa-chevron-up'); icon.classList.add('fa-chevron-down'); }
+            }
+        };
+
+        // ระบบ Tutorial แนะนำการใช้งาน
+        let currentTutStep = 0;
+        const tutorialSteps = [
+            { id: 'topBannerWrapper', title: 'ประกาศแจ้งเตือน', text: 'แบนเนอร์แสดงภาพรวมจุดจัดเก็บขยะและเวลาแบบเรียลไทม์ คุณสามารถคลิกที่ชื่อจุดที่กำลังวิ่งอยู่ เพื่อกระโดดไปดูบนแผนที่ได้ทันที', pos: 'bottom' },
+            { id: 'btnNews', title: 'ข่าวสารและประกาศ', text: 'คลิกเพื่อดูประกาศและรูปภาพแจ้งเตือนย้อนหลังทั้งหมด', pos: 'bottom' },
+            { id: 'searchBoxWrapper', title: 'ค้นหาและจัดกลุ่ม', text: 'พิมพ์ค้นหาได้ทันที! รายการสถานที่ถูกจัดกลุ่มให้เป็นระเบียบ คุณสามารถเปิดดู หรือให้ระบบกางกลุ่มอัตโนมัติเมื่อค้นหา', pos: 'bottom' },
+            { id: 'btnSchedule', title: 'ตารางเวลาทั้งหมด', text: 'คลิกปุ่มนี้เพื่อเปิดดูตารางเวลาจัดเก็บขยะและเส้นทางทั้งหมด ในรูปแบบตารางที่ดูง่าย', pos: 'bottom' },
+            { id: 'adminToggle', title: 'สำหรับเจ้าหน้าที่', text: 'เข้าสู่ระบบเพื่อจัดการข้อมูล', pos: 'bottom' },
+            { id: 'mapLayerControl', title: 'เปลี่ยนมุมมองแผนที่', text: 'สลับรูปแบบของแผนที่ได้ เช่น แผนที่ถนนแบบละเอียด, แผนที่ดาวเทียม หรือแผนที่สีสบายตา', pos: 'bottom' },
+            { id: 'btnLocateUser', title: 'ค้นหาจุดใกล้ตัว', text: 'คลิกระบุตำแหน่ง GPS ระบบจะวาดรัศมี 100 เมตร เพื่อช่วยคุณหาจุดทิ้งขยะที่ใกล้บ้านที่สุด', pos: 'top' }
+        ];
+
+        function startTutorial(force = false) {
+            if (!force && localStorage.getItem('garbage_map_tutorial_seen')) return;
+            document.getElementById('tutorialOverlay').classList.remove('hidden');
+            document.getElementById('tutorialTooltip').classList.remove('hidden');
+            currentTutStep = 0; showTutorialStep(0);
+        }
+
+        function showTutorialStep(stepIndex) {
+            if (stepIndex >= tutorialSteps.length) { endTutorial(); return; }
+            currentTutStep = stepIndex; const step = tutorialSteps[stepIndex];
+            const targetEl = document.getElementById(step.id);
+            if (!targetEl) { nextTutorialStep(); return; }
+
+            const rect = targetEl.getBoundingClientRect();
+            const highlight = document.getElementById('tutorialHighlight');
+            highlight.style.top = (rect.top - 6) + 'px'; highlight.style.left = (rect.left - 6) + 'px';
+            highlight.style.width = (rect.width + 12) + 'px'; highlight.style.height = (rect.height + 12) + 'px';
+
+            const tooltip = document.getElementById('tutorialTooltip');
+            document.getElementById('tutTitle').innerHTML = `<i class="fa-solid fa-circle-info"></i> <span>${step.title}</span>`;
+            document.getElementById('tutText').innerText = step.text;
+            document.getElementById('tutStep').innerText = `${stepIndex + 1}/${tutorialSteps.length}`;
+            
+            if (stepIndex === 0) document.getElementById('tutPrevBtn').classList.add('hidden');
+            else document.getElementById('tutPrevBtn').classList.remove('hidden');
+
+            if (stepIndex === tutorialSteps.length - 1) document.getElementById('tutNextBtn').innerHTML = `เริ่มใช้งาน <i class="fa-solid fa-check ml-1"></i>`;
+            else document.getElementById('tutNextBtn').innerHTML = `ต่อไป <i class="fa-solid fa-arrow-right ml-1"></i>`;
+
+            setTimeout(() => {
+                let tooltipTop = rect.bottom + 16; let tooltipLeft = rect.left;
+                if (step.pos === 'top') tooltipTop = rect.top - tooltip.offsetHeight - 16;
+                if (tooltipLeft + tooltip.offsetWidth > window.innerWidth - 16) tooltipLeft = window.innerWidth - tooltip.offsetWidth - 16;
+                if (tooltipLeft < 16) tooltipLeft = 16;
+                if (tooltipTop + tooltip.offsetHeight > window.innerHeight - 16) tooltipTop = rect.top - tooltip.offsetHeight - 16; 
+                tooltip.style.top = tooltipTop + 'px'; tooltip.style.left = tooltipLeft + 'px';
+            }, 10);
+        }
+
+        function nextTutorialStep() { showTutorialStep(currentTutStep + 1); }
+        function prevTutorialStep() { if (currentTutStep > 0) showTutorialStep(currentTutStep - 1); }
+
+        function endTutorial() {
+            document.getElementById('tutorialOverlay').classList.add('hidden');
+            document.getElementById('tutorialTooltip').classList.add('hidden');
+            localStorage.setItem('garbage_map_tutorial_seen', 'true');
+        }
+
+        // ระบบเริ่มต้นแผนที่
+        function initMap() {
+            const googleStreets = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20, attribution: '&copy; Google Maps' });
+            const googleSat = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 20, attribution: '&copy; Google Maps' });
+            const cartoLight = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 20 });
+
+            map = L.map('map', { zoomControl: false, layers: [googleStreets] }).setView([13.7563, 100.5018], 15);
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            const baseMaps = { "🗺️ แผนที่ถนน (ละเอียด)": googleStreets, "🌍 ดาวเทียม (สถานที่จริง)": googleSat, "🎨 แผนที่สีอ่อน": cartoLight };
+            const layerControl = L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
+            layerControl.getContainer().id = 'mapLayerControl';
+
+            routesGroup = L.featureGroup().addTo(map);
+            markersGroup = L.featureGroup().addTo(map);
+
+            map.on('click', function(e) {
+                hideMobileList(); 
+                if (!isAdminMode) { closePanel(); return; }
+                if (adminAction === 'point') showPointForm(e.latlng.lat, e.latlng.lng, false);
+                else if (adminAction === 'transfer') showPointForm(e.latlng.lat, e.latlng.lng, true);
+                else if (adminAction === 'bin') showPointForm(e.latlng.lat, e.latlng.lng, false, true);
+                else if (adminAction === 'large') showPointForm(e.latlng.lat, e.latlng.lng, false, false, true);
+                else if (adminAction === 'route') addRoutePoint(e.latlng);
+            });
+        }
+
+        // โหลดข้อมูลจาก Google Sheet
+        async function loadData() {
+            renderListUI(null, true); 
+            if (!GAS_URL) {
+                setTimeout(() => { 
+                    locationsData = mockData; 
+                    popupsData = mockPopups;
+                    siteStats = { total: 1250, today: 42, history: [{date: todayStr, count: 42}, {date: '2026-05-06', count: 105}, {date: '2026-05-05', count: 88}] }; // ข้อมูลสถิติจำลอง
+                    feedbackData = mockFeedback; // ข้อมูลข้อเสนอแนะจำลอง
+                    renderData(); 
+                    
+                    checkAndShowDailyPopups();
+                    setTimeout(() => { startTutorial(false); }, 500);
+                }, 800);
+                return;
+            }
+            try {
+                // เพิ่ม t parameter เพื่อป้องกัน browser cache ทำให้ดึงข้อมูลเก่า
+                const response = await fetch(GAS_URL + "?t=" + new Date().getTime());
+                const result = await response.json();
+                if (result.status === 'success') { 
+                    locationsData = result.data; 
+                    popupsData = result.popups || [];
+                    siteStats = result.stats || { total: 0, today: 0, history: [] }; // ดึงข้อมูลสถิติ
+                    feedbackData = result.feedbacks || []; // ดึงข้อมูลข้อเสนอแนะ
+                    updateFeedbackBadge();
+                    renderData(); 
+                    
+                    checkAndShowDailyPopups();
+                    setTimeout(() => { startTutorial(false); }, 500);
+                } 
+                else { showToast("ข้อผิดพลาด: " + result.message, true); renderListUI([]); updateBanner([]); }
+            } catch (error) {
+                showToast("ไม่สามารถเชื่อมต่อฐานข้อมูลได้", true); renderListUI([]); updateBanner([]);
+            }
+        }
+
+        // ======================= ระบบป๊อปอัพหน้าแรก (User & Admin) =======================
+        
+        let activePopups = [];
+        let currentPopupIndex = 0;
+
+        function checkAndShowDailyPopups() {
+            const today = getThailandDateString(); 
+
+            activePopups = popupsData.filter(p => {
+                if(!p.dates) return false;
+                const normalizedDates = normalizeDates(p.dates);
+                const dateList = normalizedDates.split(',').map(d => d.trim());
+                return dateList.includes(today);
+            });
+
+            if (activePopups.length > 0) {
+                renderPopupCarousel();
+                document.getElementById('dailyPopupModal').classList.remove('hidden');
+            }
+        }
+
+        function showAllNews() {
+            const today = getThailandDateString();
+            let validPopups = [];
+            
+            popupsData.forEach(p => {
+                if(!p.dates) return;
+                const dateList = normalizeDates(p.dates).split(',').map(d => d.trim());
+                const pastDates = dateList.filter(d => d <= today);
+                
+                if (pastDates.length > 0) {
+                    const maxDate = pastDates.reduce((a, b) => a > b ? a : b);
+                    validPopups.push({ ...p, maxDate: maxDate });
+                }
+            });
+
+            validPopups.sort((a, b) => b.maxDate.localeCompare(a.maxDate));
+            activePopups = validPopups;
+
+            if (activePopups.length > 0) {
+                renderPopupCarousel();
+                document.getElementById('dailyPopupModal').classList.remove('hidden');
+            } else {
+                showToast("ยังไม่มีข่าวสารหรือประกาศในขณะนี้", false);
+            }
+        }
+
+        function renderPopupCarousel() {
+            const carousel = document.getElementById('popupCarousel');
+            const indicators = document.getElementById('popupIndicators');
+            carousel.innerHTML = '';
+            indicators.innerHTML = '';
+            currentPopupIndex = 0;
+
+            activePopups.forEach((p, index) => {
+                carousel.innerHTML += `<div class="w-full flex-shrink-0 flex justify-center items-center h-full"><img src="${p.imageUrl}" referrerpolicy="no-referrer" class="max-w-full max-h-[80vh] object-contain rounded" alt="Popup Announcement" onerror="this.src='https://placehold.co/600x400?text=Image\\nError'"></div>`;
+                indicators.innerHTML += `<button onclick="goToPopup(${index})" class="w-2.5 h-2.5 rounded-full transition-all shadow-md ${index === 0 ? 'bg-white w-5' : 'bg-white/50 hover:bg-white/80'}" id="dot-${index}"></button>`;
+            });
+
+            updatePopupTransform();
+        }
+
+        function movePopup(dir) {
+            currentPopupIndex += dir;
+            if(currentPopupIndex < 0) currentPopupIndex = activePopups.length - 1;
+            if(currentPopupIndex >= activePopups.length) currentPopupIndex = 0;
+            updatePopupTransform();
+        }
+
+        function goToPopup(index) {
+            currentPopupIndex = index;
+            updatePopupTransform();
+        }
+
+        function updatePopupTransform() {
+            const carousel = document.getElementById('popupCarousel');
+            carousel.style.transform = `translateX(-${currentPopupIndex * 100}%)`;
+            activePopups.forEach((_, i) => {
+                const dot = document.getElementById(`dot-${i}`);
+                if(dot) {
+                    if(i === currentPopupIndex) {
+                        dot.classList.add('bg-white', 'w-5'); dot.classList.remove('bg-white/50');
+                    } else {
+                        dot.classList.remove('bg-white', 'w-5'); dot.classList.add('bg-white/50');
+                    }
+                }
+            });
+        }
+
+        let dragStartX = 0;
+        let dragEndX = 0;
+
+        function handleTouchStart(e) { dragStartX = e.changedTouches[0].screenX; }
+        function handleTouchEnd(e) { dragEndX = e.changedTouches[0].screenX; handleSwipe(); }
+        
+        function handleMouseDown(e) { dragStartX = e.screenX; }
+        function handleMouseUp(e) { dragEndX = e.screenX; handleSwipe(); }
+
+        function handleSwipe() {
+            if (activePopups.length <= 1) return;
+            const threshold = 40; 
+            if (dragEndX < dragStartX - threshold) movePopup(1);  
+            if (dragEndX > dragStartX + threshold) movePopup(-1); 
+        }
+
+        // --- ระบบจัดการป๊อปอัพ (Admin) ---
+        function openManagePopups() {
+            renderManagePopupsList();
+            document.getElementById('managePopupsModal').classList.remove('hidden');
+        }
+
+        function renderManagePopupsList() {
+            const container = document.getElementById('popupsListContainer');
+            if (popupsData.length === 0) {
+                container.innerHTML = '<div class="text-center text-gray-500 py-10">ยังไม่มีป๊อปอัพในระบบ</div>';
+                return;
+            }
+
+            let html = '';
+            popupsData.forEach(p => {
+                const displayDates = normalizeDates(p.dates); 
+                html += `
+                    <div class="bg-white p-3 rounded-lg border border-purple-100 shadow-sm flex items-center gap-3 relative overflow-hidden group hover:border-purple-300 transition">
+                        <img src="${p.imageUrl}" referrerpolicy="no-referrer" class="w-20 h-14 object-cover rounded bg-gray-100" onerror="this.src='https://placehold.co/80x56?text=Image\\nError'">
+                        <div class="flex-1 min-w-0">
+                            <div class="text-[10px] text-purple-600 font-bold mb-0.5"><i class="fa-regular fa-calendar mr-1"></i> วันที่แสดงผล</div>
+                            <div class="text-xs text-gray-700 truncate" title="${displayDates}">${displayDates || 'ไม่ได้ระบุวัน'}</div>
+                        </div>
+                        <div class="flex flex-col gap-1 shrink-0">
+                            <button onclick="editPopup('${p.id}')" class="text-amber-600 bg-amber-50 hover:bg-amber-100 w-7 h-7 rounded flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                            <button onclick="promptDeletePopup('${p.id}')" class="text-red-600 bg-red-50 hover:bg-red-100 w-7 h-7 rounded flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function openPopupForm(id = null) {
+            let data = { id: '', imageUrl: '', dates: '' };
+            if (id) {
+                const found = popupsData.find(p => p.id == id);
+                if (found) data = {...found};
+            }
+            document.getElementById('pop_id').value = data.id;
+            document.getElementById('pop_img').value = data.imageUrl;
+            document.getElementById('pop_dates').value = normalizeDates(data.dates); 
+            document.getElementById('popupFormModal').classList.remove('hidden');
+        }
+
+        function editPopup(id) {
+            openPopupForm(id);
+        }
+
+        function appendDateToPopup() {
+            const datePicker = document.getElementById('pop_date_picker');
+            const datesArea = document.getElementById('pop_dates');
+            if (datePicker.value) {
+                let current = datesArea.value.trim();
+                if (current.length > 0 && !current.endsWith(',')) current += ', ';
+                datesArea.value = current + datePicker.value;
+                datePicker.value = ''; // clear
+            } else {
+                showToast("กรุณาเลือกวันที่ต้องการก่อนกดเพิ่ม", true);
+            }
+        }
+
+        async function savePopupData(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSavePopup'); 
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> บันทึก...'; btn.disabled = true;
+
+            let finalId = document.getElementById('pop_id').value || 'popup_' + Date.now();
+            const payload = {
+                action: 'save_popup', id: finalId, 
+                imageUrl: document.getElementById('pop_img').value.trim(), 
+                dates: document.getElementById('pop_dates').value.trim(),
+                password: sessionStorage.getItem('admin_pwd') || ''
+            };
+
+            if (!GAS_URL) {
+                setTimeout(() => {
+                    const idx = popupsData.findIndex(p => p.id == payload.id); 
+                    if (idx !== -1) popupsData[idx] = payload; else popupsData.push(payload);
+                    closeModal('popupFormModal'); renderManagePopupsList(); showToast("บันทึกป๊อปอัพจำลองสำเร็จ");
+                    btn.innerHTML = '<i class="fa-solid fa-save mr-2"></i> บันทึก'; btn.disabled = false;
+                }, 800); return;
+            }
+
+            try {
+                // ไม่ต้องใส่ headers Content-Type: application/json เพื่อให้เป็น Simple Request ป้องกัน CORS Error
+                const response = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(payload) });
+                const result = await response.json();
+                
+                if (result.status === 'success') {
+                    showToast("บันทึกป๊อปอัพสำเร็จ กำลังอัปเดต..."); 
+                    setTimeout(async () => { await loadData(); closeModal('popupFormModal'); renderManagePopupsList(); btn.innerHTML = '<i class="fa-solid fa-save mr-2"></i> บันทึก'; btn.disabled = false; }, 1500);
+                } else {
+                    showToast("บันทึกไม่สำเร็จ: " + (result.message || 'ไม่ทราบสาเหตุ (กรุณา Deploy Code ใหม่)'), true);
+                    btn.innerHTML = '<i class="fa-solid fa-save mr-2"></i> บันทึก'; btn.disabled = false;
+                }
+            } catch (error) { 
+                showToast("เกิดข้อผิดพลาดในการเชื่อมต่อ: " + error.message, true); 
+                btn.innerHTML = '<i class="fa-solid fa-save mr-2"></i> บันทึก'; btn.disabled = false; 
+            }
+        }
+
+        function promptDeletePopup(id) {
+            itemToDelete = id; isDeletingPopup = true;
+            document.getElementById('confirmText').innerText = "คุณต้องการลบรูปภาพป๊อปอัพนี้ใช่หรือไม่?";
+            document.getElementById('confirmModal').classList.remove('hidden'); 
+            document.getElementById('confirmDeleteBtn').onclick = executeDelete; 
+        }
+
+        // =========================================================================
+
+        // ระบบตารางเวลา 
+        function showScheduleTable() {
+            renderScheduleTable();
+            document.getElementById('scheduleModal').classList.remove('hidden');
+        }
+
+        function renderScheduleTable() {
+            const tbody = document.getElementById('scheduleTableBody');
+            let html = '';
+            locationsData.forEach(loc => {
+                const isRoute = loc.id.toString().startsWith('route_');
+                const isTransfer = loc.id.toString().startsWith('transfer_');
+                const isBin = loc.id.toString().startsWith('bin_');
+                const isLarge = loc.id.toString().startsWith('large_');
+                const routeColor = isRoute ? (routeColorMap[loc.id] || '#3b82f6') : (isTransfer ? '#9333ea' : (isBin ? '#ec4899' : (isLarge ? '#be123c' : '#10b981')));
+                const icon = isRoute ? `<i class="fa-solid fa-route" style="color: ${routeColor}" title="เส้นทาง"></i>` : (isTransfer ? `<i class="fa-solid fa-dumpster text-purple-600" title="จุดพักขยะ"></i>` : (isBin ? `<div class="w-4 h-4 text-pink-500 inline-block align-middle mb-0.5" title="จุดในหมู่บ้าน">${SVG_BIN_ICON}</div>` : (isLarge ? `<i class="fa-solid fa-couch text-rose-700" title="จุดเก็บขยะชิ้นใหญ่"></i>` : `<i class="fa-solid fa-trash-can text-emerald-500" title="จุดจัดเก็บ"></i>`)));
+                html += `<tr class="border-b hover:bg-gray-50 transition">
+                        <td class="p-3 text-center text-lg">${icon}</td><td class="p-3 font-medium text-gray-800">${getDisplayName(loc.name)}</td>
+                        <td class="p-3 text-emerald-600">${loc.schedule || '-'}</td><td class="p-3 text-gray-600">${loc.responsible || '-'}</td>
+                        <td class="p-3 text-center admin-col ${isAdminMode ? '' : 'hidden'}">
+                            <button onclick="editFromTable('${loc.id}')" class="text-amber-600 bg-amber-50 border border-amber-200 hover:bg-amber-100 w-8 h-8 rounded-md transition" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="deleteFromTable('${loc.id}')" class="text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 w-8 h-8 rounded-md transition ml-1" title="ลบ"><i class="fa-solid fa-trash"></i></button>
+                        </td></tr>`;
+            });
+            if (locationsData.length === 0) html = `<tr><td colspan="5" class="p-8 text-center text-gray-500">ไม่พบข้อมูล</td></tr>`;
+            tbody.innerHTML = html;
+            document.getElementById('scheduleCount').innerText = `รวม ${locationsData.length} รายการ`;
+            
+            document.querySelectorAll('.admin-col').forEach(el => {
+                if (isAdminMode) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+            });
+        }
+
+        function editFromTable(id) {
+            closeModal('scheduleModal'); const loc = locationsData.find(l => l.id == id);
+            if (!loc) return; const isRoute = id.toString().startsWith('route_');
+            if(!isRoute && loc.lat) map.flyTo([loc.lat, loc.lng], 17);
+            else if(isRoute && layerMap[loc.id]) map.fitBounds(layerMap[loc.id].getBounds(), { padding: [30, 30], maxZoom: 17 });
+            setTimeout(() => { editLocation(id); }, 300);
+        }
+
+        function deleteFromTable(id) { 
+            closeModal('scheduleModal'); 
+            itemToDelete = id; isDeletingPopup = false;
+            document.getElementById('confirmText').innerText = "คุณต้องการลบข้อมูลนี้ใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้";
+            document.getElementById('confirmModal').classList.remove('hidden'); 
+            document.getElementById('confirmDeleteBtn').onclick = executeDelete; 
+        }
+
+        function createIcon(isHighlight = false, isTransfer = false, isBin = false, isLarge = false) {
+            let bgClass = isHighlight ? 'w-10 h-10 !bg-amber-500 !border-[3px] shadow-[0_0_15px_rgba(245,158,11,0.6)] z-50' : 'w-8 h-8';
+            let symbol = '<i class="fa-solid fa-trash-can"></i>';
+
+            if (!isHighlight) {
+                if (isTransfer) { bgClass = 'w-8 h-8 !bg-purple-600'; }
+                else if (isBin) { bgClass = 'w-8 h-8 !bg-pink-500'; }
+                else if (isLarge) { bgClass = 'w-8 h-8 !bg-rose-700'; }
+            }
+            if (isTransfer) symbol = '<i class="fa-solid fa-dumpster"></i>';
+            else if (isBin) symbol = `<div class="w-4 h-4">${SVG_BIN_ICON}</div>`;
+            else if (isLarge) symbol = '<i class="fa-solid fa-couch"></i>';
+
+            return L.divIcon({
+                className: 'custom-icon',
+                html: `<div class="custom-marker transition-all duration-300 flex items-center justify-center ${bgClass}">${symbol}</div>`,
+                iconSize: isHighlight ? [40, 40] : [32, 32], iconAnchor: isHighlight ? [20, 20] : [16, 16]
+            });
+        }
+
+        function highlightFeature(id) {
+            if (currentHighlightId === id) return;
+            if (currentHighlightId && layerMap[currentHighlightId]) {
+                const prevLayer = layerMap[currentHighlightId];
+                if (currentHighlightId.toString().startsWith('route_')) {
+                    const originalColor = routeColorMap[currentHighlightId] || '#3b82f6';
+                    prevLayer.setStyle({ color: originalColor, weight: 5, opacity: 0.8 });
+                } else {
+                    const isPrevTransfer = currentHighlightId.toString().startsWith('transfer_');
+                    const isPrevBin = currentHighlightId.toString().startsWith('bin_');
+                    const isPrevLarge = currentHighlightId.toString().startsWith('large_');
+                    prevLayer.setIcon(createIcon(false, isPrevTransfer, isPrevBin, isPrevLarge)); 
+                    prevLayer.setZIndexOffset(0);
+                }
+            }
+            currentHighlightId = id;
+            if (id && layerMap[id]) {
+                const layer = layerMap[id];
+                if (id.toString().startsWith('route_')) { layer.setStyle({ color: '#f59e0b', weight: 8, opacity: 1 }); layer.bringToFront(); } 
+                else {
+                    const isTransfer = id.toString().startsWith('transfer_');
+                    const isBin = id.toString().startsWith('bin_');
+                    const isLarge = id.toString().startsWith('large_');
+                    layer.setIcon(createIcon(true, isTransfer, isBin, isLarge)); 
+                    layer.setZIndexOffset(1000);
+                }
+            }
+            const loc = locationsData.find(l => l.id == id);
+            if (loc) {
+                const parsed = parseLocationName(loc.name); const zId = getZoneId(parsed.zone);
+                const groupDiv = document.getElementById(zId); const icon = document.getElementById('icon-' + zId);
+                if(groupDiv && groupDiv.classList.contains('hidden')) {
+                    groupDiv.classList.remove('hidden'); if(icon) { icon.classList.remove('fa-chevron-down'); icon.classList.add('fa-chevron-up'); }
+                    groupToggleState[parsed.zone] = true;
+                }
+            }
+            document.querySelectorAll('.list-item').forEach(el => { el.classList.remove('border-amber-400', 'bg-amber-50', 'shadow-md'); el.classList.add('border-transparent', 'bg-white'); });
+            const activeItem = document.getElementById(`list-item-${id}`);
+            if (activeItem) { activeItem.classList.remove('border-transparent', 'bg-white'); activeItem.classList.add('border-amber-400', 'bg-amber-50', 'shadow-md'); activeItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+        }
+
+        // การแสดงผล (Render) แผนที่, รายการ
+        function renderData(dataToRender = locationsData) {
+            if(!markersGroup || !routesGroup) return; 
+            markersGroup.clearLayers(); routesGroup.clearLayers(); layerMap = {}; currentHighlightId = null;
+            let bounds = L.latLngBounds();
+
+            dataToRender.forEach(loc => {
+                if (loc.id.toString().startsWith('route_')) {
+                    if (!routeColorMap[loc.id]) { routeColorMap[loc.id] = ROUTE_PALETTE[routeColorIndex % ROUTE_PALETTE.length]; routeColorIndex++; }
+                    const routeColor = routeColorMap[loc.id];
+                    try {
+                        let coordsStr = (loc.lat && loc.lat.toString().startsWith('[')) ? loc.lat : loc.details;
+                        const coords = JSON.parse(coordsStr);
+                        if (Array.isArray(coords) && coords.length > 0) {
+                            const hitArea = L.polyline(coords, { color: 'transparent', weight: 35, opacity: 0.01, bubblingMouseEvents: false }).addTo(routesGroup);
+                            hitArea.on('click', () => { map.fitBounds(L.polyline(coords).getBounds(), { padding: [30, 30], maxZoom: 17 }); viewDetails(loc.id); });
+                            const polyline = L.polyline(coords, { color: routeColor, weight: 5, opacity: 0.8, bubblingMouseEvents: false }).addTo(routesGroup);
+                            polyline.on('click', () => { map.fitBounds(polyline.getBounds(), { padding: [30, 30], maxZoom: 17 }); viewDetails(loc.id); });
+                            layerMap[loc.id] = polyline; bounds.extend(polyline.getBounds());
+                        }
+                    } catch(e) {}
+                } else if (loc.lat && loc.lng) {
+                    const isTransfer = loc.id.toString().startsWith('transfer_');
+                    const isBin = loc.id.toString().startsWith('bin_');
+                    const isLarge = loc.id.toString().startsWith('large_');
+                    const marker = L.marker([loc.lat, loc.lng], { icon: createIcon(false, isTransfer, isBin, isLarge) });
+                    marker.on('click', () => { map.flyTo([loc.lat, loc.lng], 17); viewDetails(loc.id); });
+                    layerMap[loc.id] = marker; markersGroup.addLayer(marker); bounds.extend([loc.lat, loc.lng]);
+                }
+            });
+
+            if (bounds.isValid() && !currentTempMarker && !isDrawingRoute) map.fitBounds(bounds, { padding: [50, 50] });
+            renderListUI(dataToRender); updateBanner(dataToRender);
+            if (!document.getElementById('scheduleModal').classList.contains('hidden')) renderScheduleTable();
+        }
+
+        // ระบบแสดงผลรายการ และผสาน SortableJS (Drag and Drop)
+        function renderListUI(dataToRender = locationsData, isLoading = false) {
+            const list = document.getElementById('locationList');
+            if (!list) return;
+
+            if (isLoading) { list.innerHTML = '<div class="text-center text-gray-500 py-10"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i><br>กำลังโหลด...</div>'; return; }
+            if (dataToRender.length === 0) { list.innerHTML = '<div class="text-center text-gray-500 py-10">ไม่พบข้อมูล</div>'; return; }
+
+            const grouped = {};
+            dataToRender.forEach(loc => {
+                const parsed = parseLocationName(loc.name);
+                if (!grouped[parsed.zone]) grouped[parsed.zone] = [];
+                grouped[parsed.zone].push({ ...loc, parsedName: parsed.name });
+            });
+
+            let html = '';
+            const query = document.getElementById('searchInput').value.trim();
+            const isSearching = query !== '';
+
+            for (const zone in grouped) {
+                const zId = getZoneId(zone);
+                if (!isSearching && groupToggleState[zone] === undefined) groupToggleState[zone] = false;
+                let isOpen = isSearching ? true : groupToggleState[zone];
+
+                let editGroupBtn = isAdminMode ? `<button onclick="event.stopPropagation(); promptRenameZone('${zone.replace(/'/g, "\\'")}')" class="text-amber-600 bg-amber-100 hover:bg-amber-200 w-7 h-7 rounded flex items-center justify-center mr-2 transition shrink-0" title="เปลี่ยนชื่อกลุ่ม"><i class="fa-solid fa-pen text-[10px]"></i></button>` : '';
+                let groupDragHandle = isAdminMode ? `<div class="group-drag-handle text-emerald-400 hover:text-emerald-700 mr-2 px-1 cursor-grab" onclick="event.stopPropagation()"><i class="fa-solid fa-grip-vertical"></i></div>` : '';
+
+                html += `
+                <div class="zone-wrapper mb-3 bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm transition">
+                    <div onclick="toggleGroup('${zone.replace(/'/g, "\\'")}', '${zId}')" class="w-full flex justify-between items-center p-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold transition group flex-nowrap cursor-pointer select-none">
+                        <div class="flex items-center flex-1 min-w-0 pr-2">
+                            ${groupDragHandle}
+                            <i class="fa-solid fa-folder-open mr-2 text-emerald-600 group-hover:scale-110 transition shrink-0"></i> 
+                            <span class="truncate text-sm">${zone}</span> 
+                            <span class="ml-2 text-xs bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">${grouped[zone].length}</span>
+                        </div>
+                        <div class="flex items-center shrink-0">
+                            ${editGroupBtn}
+                            <i class="fa-solid fa-chevron-${isOpen ? 'up' : 'down'} text-emerald-600 transition-transform" id="icon-${zId}"></i>
+                        </div>
+                    </div>
+                    <div id="${zId}" data-zone="${zone.replace(/"/g, '&quot;')}" class="zone-container ${isOpen ? '' : 'hidden'} p-2 bg-gray-50/50 border-t border-emerald-100 min-h-[40px]">
+                `;
+
+                grouped[zone].forEach(loc => {
+                    const isRoute = loc.id.toString().startsWith('route_');
+                    const isTransfer = loc.id.toString().startsWith('transfer_');
+                    const isBin = loc.id.toString().startsWith('bin_');
+                    const routeColor = routeColorMap[loc.id] || '#3b82f6';
+                    const icon = isRoute ? `<i class="fa-solid fa-route mr-1" style="color: ${routeColor}" title="เส้นทาง"></i>` : (isTransfer ? `<i class="fa-solid fa-dumpster mr-1 text-purple-600" title="จุดพักขยะ"></i>` : (isBin ? `<div class="w-3.5 h-3.5 mr-1 text-pink-500 flex-shrink-0 inline-block align-middle mb-0.5" title="จุดในหมู่บ้าน">${SVG_BIN_ICON}</div>` : `<i class="fa-solid fa-trash-can mr-1 text-emerald-500" title="จุดจัดเก็บ"></i>`));
+                    const itemDragHandle = isAdminMode ? `<div class="drag-handle text-gray-300 hover:text-gray-600 px-2 py-1 cursor-grab active:cursor-grabbing" onclick="event.stopPropagation()"><i class="fa-solid fa-grip-lines"></i></div>` : '';
+                    
+                    html += `
+                        <div id="list-item-${loc.id}" data-id="${loc.id}" data-rawname="${loc.parsedName.replace(/"/g, '&quot;')}"
+                             class="list-item p-3 mb-2 border-2 border-transparent rounded-lg cursor-pointer transition hover:shadow-md bg-white hover:border-emerald-300 flex justify-between items-center"
+                             onclick="window.handleListItemClick('${loc.id}', ${isRoute})">
+                            <div class="flex-1 min-w-0 pr-2">
+                                <div class="font-medium text-gray-800 text-sm truncate">${icon} ${loc.parsedName}</div>
+                                <div class="text-xs text-gray-500 mt-1 truncate"><i class="fa-regular fa-clock mr-1"></i> ${loc.schedule}</div>
+                            </div>
+                            ${itemDragHandle}
+                        </div>
+                    `;
+                });
+                html += `</div></div>`;
+            }
+            list.innerHTML = html;
+
+            if (isAdminMode && typeof Sortable !== 'undefined') {
+                new Sortable(list, { group: 'groups', handle: '.group-drag-handle', animation: 150, onEnd: triggerSaveReorder });
+                const zoneContainers = list.querySelectorAll('.zone-container');
+                zoneContainers.forEach(container => {
+                    new Sortable(container, { group: 'items', handle: '.drag-handle', animation: 150, ghostClass: 'sortable-ghost', dragClass: 'sortable-drag', onEnd: triggerSaveReorder });
+                });
+            }
+        }
+
+        let reorderTimeout;
+        function triggerSaveReorder() {
+            clearTimeout(reorderTimeout);
+            reorderTimeout = setTimeout(saveReorderData, 300);
+        }
+
+        async function saveReorderData() {
+            if (!isAdminMode) return;
+            const newItems = [];
+            const list = document.getElementById('locationList');
+            const containers = list.querySelectorAll('.zone-container'); 
+            
+            containers.forEach(container => {
+                const zone = container.dataset.zone;
+                const items = container.querySelectorAll('.list-item');
+                items.forEach(item => {
+                    const id = item.dataset.id;
+                    const rawName = item.dataset.rawname;
+                    const combinedName = (zone && zone !== 'ทั่วไป') ? `${zone}|${rawName}` : rawName;
+                    newItems.push({ id: id, name: combinedName });
+                });
+            });
+
+            newItems.forEach(ni => { let loc = locationsData.find(l => l.id == ni.id); if (loc) loc.name = ni.name; });
+            locationsData.sort((a, b) => newItems.findIndex(ni => ni.id == a.id) - newItems.findIndex(ni => ni.id == b.id));
+
+            if (!GAS_URL) { showToast("บันทึกลำดับจำลองสำเร็จ"); return; }
+
+            try {
+                await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', cache: 'no-cache', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reorder', items: newItems, password: sessionStorage.getItem('admin_pwd') || '' }) });
+                showToast("บันทึกลำดับสำเร็จ");
+            } catch (error) { showToast("เกิดข้อผิดพลาดในการบันทึกลำดับ", true); }
+        }
+
+        window.handleListItemClick = function(id, isRoute) {
+            const loc = locationsData.find(l => l.id == id);
+            if(!isRoute && loc.lat) map.flyTo([loc.lat, loc.lng], 17);
+            else if(isRoute && layerMap[id]) map.fitBounds(layerMap[id].getBounds(), { padding: [30, 30], maxZoom: 17 });
+            viewDetails(id); hideMobileList(); 
+        };
+
+        function updateBanner(dataToRender) {
+            const bannerContent = document.getElementById('marqueeContent');
+            if (!bannerContent) return;
+            if (dataToRender.length === 0) { bannerContent.innerHTML = '<span class="mx-4 text-emerald-200">ไม่พบข้อมูลตารางจัดเก็บขยะ</span>'; return; }
+
+            let html = '';
+            dataToRender.forEach((loc, index) => {
+                const isRoute = loc.id.toString().startsWith('route_');
+                const isTransfer = loc.id.toString().startsWith('transfer_');
+                const isBin = loc.id.toString().startsWith('bin_');
+                const isLarge = loc.id.toString().startsWith('large_');
+                const routeColor = routeColorMap[loc.id] || '#fbbf24';
+                const icon = isRoute ? `<i class="fa-solid fa-route mx-1" style="color: ${routeColor}"></i>` : (isTransfer ? '<i class="fa-solid fa-dumpster text-purple-300 mx-1"></i>' : (isBin ? `<div class="w-3.5 h-3.5 text-pink-400 mx-1 inline-block align-middle mb-0.5">${SVG_BIN_ICON}</div>` : (isLarge ? '<i class="fa-solid fa-couch text-rose-600 mx-1"></i>' : '<i class="fa-solid fa-trash-can text-emerald-400 mx-1"></i>')));
+                html += `<span class="mx-4 text-emerald-50 cursor-pointer hover:text-white transition" onclick="highlightAndShowDetails('${loc.id}')">${icon} <span class="font-medium">${getDisplayName(loc.name)}</span> : <span class="text-emerald-200">${loc.schedule}</span></span>`;
+                if (index < dataToRender.length - 1) html += `<span class="text-emerald-600 text-[10px] align-middle">●</span>`;
+            });
+            bannerContent.innerHTML = html;
+            
+            const animationTime = Math.max(35, dataToRender.length * 12);
+            bannerContent.style.animationDuration = `${animationTime}s`;
+        }
+
+        function highlightAndShowDetails(id) {
+            const loc = locationsData.find(l => l.id == id);
+            if (!loc) return; const isRoute = loc.id.toString().startsWith('route_');
+            if(!isRoute && loc.lat) map.flyTo([loc.lat, loc.lng], 17);
+            else if(isRoute && layerMap[loc.id]) map.fitBounds(layerMap[loc.id].getBounds(), { padding: [30, 30], maxZoom: 17 });
+            viewDetails(loc.id); hideMobileList();
+        }
+
+        function handleSearch() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = locationsData.filter(loc => {
+                return getDisplayName(loc.name).toLowerCase().includes(query) || loc.schedule.toLowerCase().includes(query);
+            });
+            if (query.trim() !== '') filtered.forEach(loc => groupToggleState[parseLocationName(loc.name).zone] = true);
+            renderData(filtered);
+            if (window.innerWidth < 768) document.getElementById('locationList').classList.remove('hidden');
+        }
+
+        function viewDetails(id) {
+            const loc = locationsData.find(l => l.id == id);
+            if (!loc) return; const isRoute = loc.id.toString().startsWith('route_');
+            highlightFeature(id); const routeColor = routeColorMap[loc.id] || '#f59e0b';
+            const parsed = parseLocationName(loc.name);
+
+            let html = `
+                <div class="flex justify-between items-start mb-4 border-b pb-3 border-gray-100">
+                    <div class="flex-1 pr-2">
+                        <div class="text-[10px] font-bold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded inline-block mb-1">${parsed.zone}</div>
+                        <h2 class="text-lg font-bold text-gray-800 flex items-start leading-tight">
+                            ${isRoute ? `<i class="fa-solid fa-route mr-2 mt-1" style="color: ${routeColor}"></i>` : (loc.id.toString().startsWith('transfer_') ? '<i class="fa-solid fa-dumpster text-purple-600 mr-2 mt-1"></i>' : (loc.id.toString().startsWith('bin_') ? `<div class="w-5 h-5 text-pink-500 mr-2 shrink-0 mt-0.5">${SVG_BIN_ICON}</div>` : (loc.id.toString().startsWith('large_') ? '<i class="fa-solid fa-couch text-rose-700 mr-2 mt-1"></i>' : '<i class="fa-solid fa-trash-can text-emerald-500 mr-2 mt-1"></i>')))}${parsed.name}
+                        </h2>
+                    </div>
+                    <div class="flex gap-1.5 shrink-0 items-start">
+                        ${isAdminMode ? `
+                            <button onclick="editLocation('${loc.id}')" class="text-amber-600 bg-amber-50 hover:bg-amber-100 w-8 h-8 rounded-lg border border-amber-200 transition shadow-sm flex justify-center items-center" title="แก้ไขข้อมูล"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="promptDelete('${loc.id}')" class="text-red-600 bg-red-50 hover:bg-red-100 w-8 h-8 rounded-lg border border-red-200 transition shadow-sm flex justify-center items-center" title="ลบข้อมูล"><i class="fa-solid fa-trash"></i></button>
+                        ` : ''}
+                        <button onclick="closePanel()" class="text-gray-500 bg-gray-100 hover:bg-gray-200 w-8 h-8 rounded-full transition shadow-sm flex justify-center items-center ml-1" title="ปิด"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                </div>
+                <div class="space-y-3 text-sm text-gray-600">
+                    <div class="flex items-start"><div class="w-8 text-emerald-600 shrink-0 pt-0.5"><i class="fa-solid fa-calendar-days text-lg"></i></div><div><span class="block text-xs text-gray-400">วันเวลาจัดเก็บ</span><span class="font-medium text-gray-800">${loc.schedule || '-'}</span></div></div>
+                    <div class="flex items-start"><div class="w-8 text-emerald-600 shrink-0 pt-0.5"><i class="fa-solid fa-user-tie text-lg"></i></div><div><span class="block text-xs text-gray-400">ผู้รับผิดชอบ</span><span class="font-medium text-gray-800">${loc.responsible || '-'}</span></div></div>
+                    <div class="flex items-start"><div class="w-8 text-emerald-600 shrink-0 pt-0.5"><i class="fa-solid fa-circle-info text-lg"></i></div><div><span class="block text-xs text-gray-400">รายละเอียดเพิ่มเติม</span><span class="text-gray-800 whitespace-pre-line">${(loc.details && loc.details.toString().startsWith('[')) ? '-' : (loc.details || '-')}</span></div></div>
+                </div>
+                ${!isRoute ? `<div class="mt-6"><button onclick="window.open('https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}')" class="w-full bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200 py-2 rounded-lg font-medium transition flex justify-center items-center"><i class="fa-solid fa-location-arrow mr-2"></i> นำทางไปที่นี่</button></div>` : ''}
+            `;
+            document.getElementById('panelContent').innerHTML = html; openPanel();
+        }
+
+        function closePanel() {
+            const panel = document.getElementById('infoPanel');
+            panel.classList.add('translate-y-full', 'md:opacity-0', 'md:pointer-events-none'); panel.classList.remove('md:opacity-100', 'md:pointer-events-auto');
+            if (currentHighlightId) {
+                const idToReset = currentHighlightId; currentHighlightId = null; 
+                if (layerMap[idToReset]) {
+                    if (idToReset.toString().startsWith('route_')) { layerMap[idToReset].setStyle({ color: routeColorMap[idToReset] || '#3b82f6', weight: 5, opacity: 0.8 }); } 
+                    else { 
+                        const isTransfer = idToReset.toString().startsWith('transfer_');
+                        const isBin = idToReset.toString().startsWith('bin_');
+                        const isLarge = idToReset.toString().startsWith('large_');
+                        layerMap[idToReset].setIcon(createIcon(false, isTransfer, isBin, isLarge)); 
+                        layerMap[idToReset].setZIndexOffset(0); 
+                    }
+                }
+                document.querySelectorAll('.list-item').forEach(el => { el.classList.remove('border-amber-400', 'bg-amber-50', 'shadow-md'); el.classList.add('border-transparent', 'bg-white'); });
+            }
+            if (currentTempMarker && (adminAction === 'point' || adminAction === 'transfer' || adminAction === 'bin' || adminAction === 'large')) { map.removeLayer(currentTempMarker); currentTempMarker = null; }
+        }
+
+        function openPanel() {
+            const panel = document.getElementById('infoPanel');
+            panel.classList.remove('translate-y-full', 'md:opacity-0', 'md:pointer-events-none'); panel.classList.add('md:opacity-100', 'md:pointer-events-auto');
+        }
+
+        function checkAdminSession() {
+            const expireStr = localStorage.getItem(ADMIN_SESSION_KEY);
+            if (expireStr) {
+                const currentTime = Date.now();
+                if (currentTime < parseInt(expireStr, 10)) {
+                    isAdminMode = true; startSessionTimer(parseInt(expireStr, 10) - currentTime); updateAdminUI(); 
+                } else { localStorage.removeItem(ADMIN_SESSION_KEY); isAdminMode = false; }
+            }
+        }
+
+        function startSessionTimer(ms) {
+            clearTimeout(sessionTimeout);
+            sessionTimeout = setTimeout(() => {
+                if (isAdminMode) { isAdminMode = false; localStorage.removeItem(ADMIN_SESSION_KEY); updateAdminUI(); showToast("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่", true); }
+            }, ms);
+        }
+
+        function requestAdminToggle() {
+            hideMobileList(); 
+            if (isAdminMode) { isAdminMode = false; localStorage.removeItem(ADMIN_SESSION_KEY); sessionStorage.removeItem('admin_pwd'); clearTimeout(sessionTimeout); updateAdminUI(); showToast("ออกจากระบบผู้ดูแล"); } 
+            else { document.getElementById('adminPassword').value = ''; document.getElementById('passwordModal').classList.remove('hidden'); setTimeout(() => document.getElementById('adminPassword').focus(), 100); }
+        }
+
+        async function verifyPassword() {
+            const pwd = document.getElementById('adminPassword').value; const btn = document.getElementById('btnLogin');
+            if (!pwd) return showToast("กรุณาใส่รหัสผ่าน", true);
+            if (!GAS_URL) { if (pwd === "1234") { sessionStorage.setItem('admin_pwd', pwd); loginSuccess(); showToast("เข้าสู่ระบบจำลองสำเร็จ"); } else { showToast("รหัสผิด", true); } return; }
+
+            btn.disabled = true; document.getElementById('btnLoginText').innerText = "รอสักครู่..."; document.getElementById('btnLoginIcon').className = "fa-solid fa-spinner fa-spin mr-2 block";
+            try {
+                const response = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'verify', password: pwd }) });
+                const result = await response.json();
+                if (result.status === 'success') { sessionStorage.setItem('admin_pwd', pwd); loginSuccess(); showToast("เข้าสู่ระบบสำเร็จ"); } 
+                else { showToast(result.message || "รหัสผิด!", true); document.getElementById('adminPassword').value = ''; }
+            } catch (error) { showToast("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", true); } 
+            finally { btn.disabled = false; document.getElementById('btnLoginText').innerText = "เข้าสู่ระบบ"; document.getElementById('btnLoginIcon').className = "hidden"; }
+        }
+
+        function loginSuccess() {
+            isAdminMode = true; const durationMs = SESSION_HOURS * 60 * 60 * 1000;
+            localStorage.setItem(ADMIN_SESSION_KEY, (Date.now() + durationMs).toString());
+            startSessionTimer(durationMs); closeModal('passwordModal'); updateAdminUI();
+        }
+
+        function updateAdminUI() {
+            const btn = document.getElementById('adminToggle'); const banner = document.getElementById('adminBanner');
+            const floatToggleBtn = document.getElementById('btnFloatSideToggle');
+            if (isAdminMode) {
+                btn.classList.replace('bg-emerald-700', 'bg-amber-500'); btn.classList.replace('hover:bg-emerald-800', 'hover:bg-amber-600');
+                banner.classList.remove('hidden'); setMode('point');
+                if (floatToggleBtn) floatToggleBtn.classList.remove('hidden');
+            } else {
+                btn.classList.replace('bg-amber-500', 'bg-emerald-700'); btn.classList.replace('hover:bg-amber-600', 'hover:bg-emerald-800');
+                banner.classList.add('hidden');
+                if (floatToggleBtn) floatToggleBtn.classList.add('hidden');
+                if (currentTempMarker) map.removeLayer(currentTempMarker); if (tempPolyline) map.removeLayer(tempPolyline);
+                currentTempMarker = null;
+            }
+            closePanel(); renderData();
+        }
+
+        function setMode(mode) {
+            adminAction = mode;
+            const btnPoint = document.getElementById('btnModePoint'); 
+            const btnTransfer = document.getElementById('btnModeTransfer');
+            const btnBin = document.getElementById('btnModeBin');
+            const btnLarge = document.getElementById('btnModeLarge');
+            const btnRoute = document.getElementById('btnModeRoute');
+            
+            const baseClass = "py-2 px-1 border rounded transition flex items-center justify-center gap-1 ";
+            
+            if (mode === 'point') {
+                if(btnPoint) btnPoint.className = baseClass + "border-amber-500 bg-amber-500 text-white hover:bg-amber-600 shadow-inner";
+                if(btnTransfer) btnTransfer.className = baseClass + "border-purple-500 text-purple-600 bg-white hover:bg-purple-50";
+                if(btnBin) btnBin.className = baseClass + "border-pink-500 text-pink-600 bg-white hover:bg-pink-50";
+                if(btnLarge) btnLarge.className = baseClass + "border-rose-700 text-rose-700 bg-white hover:bg-rose-50";
+                if(btnRoute) btnRoute.className = baseClass + "border-blue-500 text-blue-600 bg-white hover:bg-blue-50";
+                isDrawingRoute = false; routePoints = []; if(tempPolyline) map.removeLayer(tempPolyline);
+                document.getElementById('drawingStatus').classList.add('hidden'); document.getElementById('btnFinishRoute').classList.add('hidden'); closePanel();
+            } else if (mode === 'transfer') {
+                if(btnTransfer) btnTransfer.className = baseClass + "border-purple-600 bg-purple-600 text-white hover:bg-purple-700 shadow-inner";
+                if(btnPoint) btnPoint.className = baseClass + "border-amber-500 text-amber-600 bg-white hover:bg-amber-50";
+                if(btnBin) btnBin.className = baseClass + "border-pink-500 text-pink-600 bg-white hover:bg-pink-50";
+                if(btnLarge) btnLarge.className = baseClass + "border-rose-700 text-rose-700 bg-white hover:bg-rose-50";
+                if(btnRoute) btnRoute.className = baseClass + "border-blue-500 text-blue-600 bg-white hover:bg-blue-50";
+                isDrawingRoute = false; routePoints = []; if(tempPolyline) map.removeLayer(tempPolyline);
+                document.getElementById('drawingStatus').classList.add('hidden'); document.getElementById('btnFinishRoute').classList.add('hidden'); closePanel();
+                showToast("คลิกแผนที่เพื่อเพิ่มจุดพักขยะหลัก");
+            } else if (mode === 'bin') {
+                if(btnBin) btnBin.className = baseClass + "border-pink-500 bg-pink-500 text-white hover:bg-pink-600 shadow-inner";
+                if(btnPoint) btnPoint.className = baseClass + "border-amber-500 text-amber-600 bg-white hover:bg-amber-50";
+                if(btnTransfer) btnTransfer.className = baseClass + "border-purple-500 text-purple-600 bg-white hover:bg-purple-50";
+                if(btnLarge) btnLarge.className = baseClass + "border-rose-700 text-rose-700 bg-white hover:bg-rose-50";
+                if(btnRoute) btnRoute.className = baseClass + "border-blue-500 text-blue-600 bg-white hover:bg-blue-50";
+                isDrawingRoute = false; routePoints = []; if(tempPolyline) map.removeLayer(tempPolyline);
+                document.getElementById('drawingStatus').classList.add('hidden'); document.getElementById('btnFinishRoute').classList.add('hidden'); closePanel();
+                showToast("คลิกแผนที่เพื่อเพิ่มจุดเก็บขยะในหมู่บ้าน");
+            } else if (mode === 'large') {
+                if(btnLarge) btnLarge.className = baseClass + "border-rose-700 bg-rose-700 text-white hover:bg-rose-800 shadow-inner";
+                if(btnPoint) btnPoint.className = baseClass + "border-amber-500 text-amber-600 bg-white hover:bg-amber-50";
+                if(btnTransfer) btnTransfer.className = baseClass + "border-purple-500 text-purple-600 bg-white hover:bg-purple-50";
+                if(btnBin) btnBin.className = baseClass + "border-pink-500 text-pink-600 bg-white hover:bg-pink-50";
+                if(btnRoute) btnRoute.className = baseClass + "border-blue-500 text-blue-600 bg-white hover:bg-blue-50";
+                isDrawingRoute = false; routePoints = []; if(tempPolyline) map.removeLayer(tempPolyline);
+                document.getElementById('drawingStatus').classList.add('hidden'); document.getElementById('btnFinishRoute').classList.add('hidden'); closePanel();
+                showToast("คลิกแผนที่เพื่อเพิ่มจุดเก็บขยะชิ้นใหญ่");
+            } else if (mode === 'route') {
+                if(btnRoute) btnRoute.className = baseClass + "border-blue-500 bg-blue-500 text-white hover:bg-blue-600 shadow-inner";
+                if(btnPoint) btnPoint.className = baseClass + "border-amber-500 text-amber-600 bg-white hover:bg-amber-50";
+                if(btnTransfer) btnTransfer.className = baseClass + "border-purple-500 text-purple-600 bg-white hover:bg-purple-50";
+                if(btnBin) btnBin.className = baseClass + "border-pink-500 text-pink-600 bg-white hover:bg-pink-50";
+                if(btnLarge) btnLarge.className = baseClass + "border-rose-700 text-rose-700 bg-white hover:bg-rose-50";
+                isDrawingRoute = true; routePoints = []; if(currentTempMarker) map.removeLayer(currentTempMarker); if(tempPolyline) map.removeLayer(tempPolyline);
+                tempPolyline = L.polyline([], { color: '#ef4444', weight: 4, dashArray: '5, 5' }).addTo(map);
+                document.getElementById('drawingStatus').classList.remove('hidden'); showToast("คลิกแผนที่เพื่อลากเส้น"); closePanel();
+            }
+        }
+
+        function addRoutePoint(latlng) {
+            routePoints.push([latlng.lat, latlng.lng]); tempPolyline.setLatLngs(routePoints);
+            if (routePoints.length >= 2) document.getElementById('btnFinishRoute').classList.remove('hidden');
+        }
+
+        function showRouteForm() {
+            if(routePoints.length < 2) return showToast("ลากเส้นอย่างน้อย 2 จุด", true);
+            renderForm({ id: '', name: '', lat: JSON.stringify(routePoints), lng: '', schedule: '', responsible: '', details: '' }, true, true);
+        }
+
+        function showPointForm(lat, lng, isTransfer = false, isBin = false, isLarge = false) {
+            if (currentTempMarker) map.removeLayer(currentTempMarker);
+            let bgClass = '!bg-amber-500';
+            let innerHtml = '<i class="fa-solid fa-plus"></i>';
+            if (isTransfer) { bgClass = '!bg-purple-600'; innerHtml = '<i class="fa-solid fa-dumpster"></i>'; }
+            else if (isBin) { bgClass = '!bg-pink-500'; innerHtml = `<div class="w-4 h-4 text-white">${SVG_BIN_ICON}</div>`; }
+            else if (isLarge) { bgClass = '!bg-rose-700'; innerHtml = '<i class="fa-solid fa-couch"></i>'; }
+
+            const tempIcon = L.divIcon({ className: 'custom-icon', html: `<div class="custom-marker w-8 h-8 ${bgClass} !border-white animate-bounce flex justify-center items-center text-white">${innerHtml}</div>`, iconSize: [32, 32], iconAnchor: [16, 16] });
+            currentTempMarker = L.marker([lat, lng], {icon: tempIcon}).addTo(map);
+            
+            let tempId = '';
+            if (isTransfer) tempId = 'transfer_' + Date.now();
+            else if (isBin) tempId = 'bin_' + Date.now();
+            else if (isLarge) tempId = 'large_' + Date.now();
+            
+            renderForm({ id: tempId, name: '', lat: lat, lng: lng, schedule: '', responsible: '', details: '' }, true, false, isTransfer, isBin, isLarge);
+        }
+
+        function editLocation(id) {
+            const originalLoc = locationsData.find(l => l.id == id);
+            if(originalLoc) {
+                let loc = {...originalLoc};
+                const isRoute = id.toString().startsWith('route_');
+                const isTransfer = id.toString().startsWith('transfer_');
+                const isBin = id.toString().startsWith('bin_');
+                const isLarge = id.toString().startsWith('large_');
+                if (isRoute && loc.details && loc.details.toString().startsWith('[')) { loc.lat = loc.details; loc.details = ''; }
+                renderForm(loc, false, isRoute, isTransfer, isBin, isLarge);
+            }
+        }
+
+        window.toggleNewZoneInput = function() {
+            const select = document.getElementById('f_zone_select'); const input = document.getElementById('f_zone_new');
+            if (select.value === 'NEW_ZONE') { input.classList.remove('hidden'); input.focus(); } 
+            else { input.classList.add('hidden'); }
+        };
+
+        function renderForm(data, isNew, isRouteMode, isTransferMode = false, isBinMode = false, isLargeMode = false) {
+            const isTransfer = isTransferMode || (data && data.id && data.id.toString().startsWith('transfer_'));
+            const isBin = isBinMode || (data && data.id && data.id.toString().startsWith('bin_'));
+            const isLarge = isLargeMode || (data && data.id && data.id.toString().startsWith('large_'));
+            const title = isNew ? (isRouteMode ? 'บันทึกเส้นทางใหม่' : (isTransfer ? 'เพิ่มจุดพักขยะใหม่' : (isBin ? 'เพิ่มจุดเก็บขยะในหมู่บ้าน' : (isLarge ? 'เพิ่มจุดเก็บขยะชิ้นใหญ่' : 'เพิ่มจุดจัดเก็บใหม่')))) : (isTransfer ? 'แก้ไขจุดพักขยะ' : (isBin ? 'แก้ไขจุดในหมู่บ้าน' : (isLarge ? 'แก้ไขจุดขยะชิ้นใหญ่' : 'แก้ไขข้อมูล')));
+            const iconHtml = isRouteMode ? '<i class="fa-solid fa-route text-blue-500 mr-2 mt-1"></i>' : (isTransfer ? '<i class="fa-solid fa-dumpster text-purple-600 mr-2 mt-1"></i>' : (isBin ? `<div class="w-5 h-5 text-pink-500 mr-2 shrink-0 mt-0.5">${SVG_BIN_ICON}</div>` : (isLarge ? '<i class="fa-solid fa-couch text-rose-700 mr-2 mt-1"></i>' : '<i class="fa-solid fa-pen-to-square text-amber-500 mr-2 mt-1"></i>')));
+            const parsed = parseLocationName(data.name); const currentZone = parsed.zone; const currentName = isNew ? '' : parsed.name;
+            const uniqueZones = new Set(['ทั่วไป']);
+            locationsData.forEach(loc => { const p = parseLocationName(loc.name); if (p.zone) uniqueZones.add(p.zone); });
+
+            let zoneOptions = ''; let zoneFound = false;
+            uniqueZones.forEach(z => {
+                const selected = (z === currentZone) ? 'selected' : ''; if (selected) zoneFound = true;
+                zoneOptions += `<option value="${z}" ${selected}>${z}</option>`;
+            });
+            if (currentZone && currentZone !== 'ทั่วไป' && !zoneFound) zoneOptions += `<option value="${currentZone}" selected>${currentZone}</option>`;
+            zoneOptions += `<option value="NEW_ZONE" class="font-bold text-emerald-600">+ สร้างกลุ่มใหม่...</option>`;
+            
+            const html = `
+                <div class="flex justify-between items-start mb-4 border-b pb-3 border-gray-100">
+                    <h2 class="text-lg font-bold text-gray-800 flex items-start flex-1 pr-2 leading-tight">${iconHtml}${title}</h2>
+                    <button onclick="closePanel()" class="text-gray-500 bg-gray-100 hover:bg-gray-200 w-8 h-8 rounded-full transition shadow-sm flex justify-center items-center shrink-0 ml-1"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form id="dataForm" onsubmit="saveData(event, ${isRouteMode})" class="space-y-3 text-sm">
+                    <input type="hidden" id="f_id" value="${data.id}"><input type="hidden" id="f_lat" value='${data.lat}'><input type="hidden" id="f_lng" value="${data.lng}">
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-200 mb-2">
+                        <label class="block text-emerald-800 mb-1 text-[11px] font-bold uppercase tracking-wider">กลุ่ม / ชุมชน</label>
+                        <select id="f_zone_select" class="w-full border-b-2 border-gray-300 px-2 py-1 bg-white focus:border-emerald-500 outline-none transition font-medium text-gray-800 rounded shadow-sm" onchange="window.toggleNewZoneInput()">${zoneOptions}</select>
+                        <input type="text" id="f_zone_new" placeholder="พิมพ์ชื่อกลุ่มใหม่ที่ต้องการ..." class="w-full border-b-2 border-emerald-400 px-2 py-2 mt-2 bg-transparent outline-none transition font-medium text-emerald-800 hidden">
+                    </div>
+                    <div><label class="block text-gray-700 mb-1 text-xs font-medium">ชื่อ${isRouteMode ? 'เส้นทาง' : (isTransfer ? 'จุดพักขยะ' : (isBin ? 'จุดเก็บในหมู่บ้าน' : (isLarge ? 'จุดเก็บชิ้นใหญ่' : 'สถานที่')))} *</label><input type="text" id="f_name" value="${currentName}" placeholder="${isTransfer ? 'เช่น จุดพักขยะหลักซอย 3' : (isBin ? 'เช่น ถังขยะซอย 1' : (isLarge ? 'เช่น ลานทิ้งของชิ้นใหญ่ ซอย 2' : 'เช่น ซอย 1'))}" required class="w-full border px-3 py-2 rounded-lg bg-gray-50 focus:ring-2 focus:ring-emerald-500 outline-none"></div>
+                    <div><label class="block text-gray-700 mb-1 text-xs font-medium">วันเวลาจัดเก็บ *</label><input type="text" id="f_schedule" value="${data.schedule}" placeholder="เช่น จันทร์,พุธ 08:00น." required class="w-full border px-3 py-2 rounded-lg bg-gray-50 focus:ring-2 focus:ring-emerald-500 outline-none"></div>
+                    <div><label class="block text-gray-700 mb-1 text-xs font-medium">ชื่อผู้รับผิดชอบ</label><input type="text" id="f_responsible" value="${data.responsible}" class="w-full border px-3 py-2 rounded-lg bg-gray-50 focus:ring-2 focus:ring-emerald-500 outline-none"></div>
+                    <div><label class="block text-gray-700 mb-1 text-xs font-medium">รายละเอียดเพิ่มเติม</label><textarea id="f_details" rows="2" class="w-full border px-3 py-2 rounded-lg bg-gray-50 focus:ring-2 focus:ring-emerald-500 outline-none">${(data.details && data.details.toString().startsWith('[')) ? '' : (data.details || '')}</textarea></div>
+                    <div class="pt-3"><button type="submit" id="btnSave" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg font-medium transition shadow-md"><i class="fa-solid fa-save mr-1"></i> บันทึกข้อมูล</button></div>
+                </form>
+            `;
+            document.getElementById('panelContent').innerHTML = html; openPanel();
+        }
+
+        async function saveData(event, isRoute) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSave'); btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังบันทึก...'; btn.disabled = true;
+
+            let finalId = document.getElementById('f_id').value; 
+            if (!finalId) {
+                if (isRoute) finalId = 'route_' + Date.now();
+                else if (adminAction === 'transfer') finalId = 'transfer_' + Date.now();
+                else if (adminAction === 'bin') finalId = 'bin_' + Date.now();
+                else if (adminAction === 'large') finalId = 'large_' + Date.now();
+                else finalId = Date.now().toString();
+            }
+            let zoneVal = document.getElementById('f_zone_select').value; if (zoneVal === 'NEW_ZONE') zoneVal = document.getElementById('f_zone_new').value.trim();
+            if (zoneVal === 'ทั่วไป') zoneVal = ''; 
+
+            const nameVal = document.getElementById('f_name').value.trim(); const combinedName = zoneVal ? `${zoneVal}|${nameVal}` : nameVal;
+            const payload = { action: 'save', id: finalId, name: combinedName, lat: document.getElementById('f_lat').value, lng: document.getElementById('f_lng').value, schedule: document.getElementById('f_schedule').value, responsible: document.getElementById('f_responsible').value, details: document.getElementById('f_details').value, password: sessionStorage.getItem('admin_pwd') || '' };
+
+            if (!GAS_URL) {
+                setTimeout(() => {
+                    if (!payload.id) payload.id = Date.now().toString();
+                    const idx = locationsData.findIndex(l => l.id == payload.id); if (idx !== -1) locationsData[idx] = payload; else locationsData.push(payload);
+                    finalizeSave(); showToast("บันทึกข้อมูลจำลองสำเร็จ");
+                }, 800); return;
+            }
+
+            try {
+                await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', cache: 'no-cache', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                showToast("บันทึกข้อมูลสำเร็จ กำลังอัปเดต..."); setTimeout(async () => { await loadData(); finalizeSave(); }, 1500);
+            } catch (error) { showToast("เกิดข้อผิดพลาด", true); btn.innerHTML = '<i class="fa-solid fa-save mr-1"></i> ลองอีกครั้ง'; btn.disabled = false; }
+        }
+
+        function finalizeSave() {
+            if (currentTempMarker) map.removeLayer(currentTempMarker); if (tempPolyline) map.removeLayer(tempPolyline);
+            currentTempMarker = null; tempPolyline = null; isDrawingRoute = false; routePoints = []; setMode('point'); renderData(); closePanel();
+        }
+
+        function promptDelete(id) { 
+            itemToDelete = id; isDeletingPopup = false;
+            document.getElementById('confirmText').innerText = "คุณต้องการลบข้อมูลนี้ใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้";
+            document.getElementById('confirmModal').classList.remove('hidden'); 
+            document.getElementById('confirmDeleteBtn').onclick = executeDelete; 
+        }
+
+        async function executeDelete() {
+            if(!itemToDelete) return; 
+            closeModal('confirmModal'); 
+            
+            if (isDeletingPopup) {
+                if (!GAS_URL) { 
+                    popupsData = popupsData.filter(p => p.id != itemToDelete); 
+                    renderManagePopupsList(); showToast("ลบป๊อปอัพจำลองสำเร็จ"); itemToDelete = null; return; 
+                }
+                try {
+                    await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete_popup', id: itemToDelete, password: sessionStorage.getItem('admin_pwd') || '' }) });
+                    showToast("ลบป๊อปอัพสำเร็จ กำลังอัปเดต..."); setTimeout(async () => { await loadData(); renderManagePopupsList(); }, 1500);
+                } catch(e) { showToast("ลบไม่สำเร็จ กรุณาลองใหม่", true); }
+                
+            } else {
+                closePanel(); showToast("กำลังลบข้อมูล...");
+                if (!GAS_URL) { locationsData = locationsData.filter(l => l.id != itemToDelete); renderData(); showToast("ลบข้อมูลจำลองสำเร็จ"); itemToDelete = null; return; }
+                try {
+                    await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', id: itemToDelete, password: sessionStorage.getItem('admin_pwd') || '' }) });
+                    showToast("ลบข้อมูลสำเร็จ กำลังอัปเดตหน้าจอ..."); setTimeout(async () => { await loadData(); }, 1500);
+                } catch(e) { showToast("ลบไม่สำเร็จ กรุณาลองใหม่", true); }
+            }
+            itemToDelete = null;
+        }
+
+        window.promptRenameZone = function(oldZone) {
+            document.getElementById('oldZoneNameDisplay').innerText = oldZone; document.getElementById('oldZoneInput').value = oldZone; document.getElementById('newZoneInput').value = oldZone;
+            document.getElementById('renameZoneModal').classList.remove('hidden'); setTimeout(() => document.getElementById('newZoneInput').focus(), 100);
+        };
+
+        window.executeRenameZone = async function(event) {
+            event.preventDefault(); const oldZone = document.getElementById('oldZoneInput').value; const newZone = document.getElementById('newZoneInput').value.trim(); const btn = document.getElementById('btnRenameZone');
+            if (!newZone || newZone === oldZone) { closeModal('renameZoneModal'); return; }
+
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; btn.disabled = true;
+            if (!GAS_URL) {
+                setTimeout(() => {
+                    locationsData.forEach(loc => { const parsed = parseLocationName(loc.name); if (parsed.zone === oldZone) { loc.name = (newZone === 'ทั่วไป' || newZone === '') ? parsed.name : `${newZone}|${parsed.name}`; }});
+                    groupToggleState[newZone] = true; if(newZone !== oldZone) delete groupToggleState[oldZone]; renderData(); closeModal('renameZoneModal'); showToast("เปลี่ยนชื่อกลุ่มจำลองสำเร็จ"); btn.innerHTML = 'บันทึก'; btn.disabled = false;
+                }, 800); return;
+            }
+
+            try {
+                await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', cache: 'no-cache', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'rename_zone', oldZone: oldZone, newZone: newZone }) });
+                showToast("เปลี่ยนชื่อกลุ่มสำเร็จ กำลังอัปเดต..."); groupToggleState[newZone] = true; if(newZone !== oldZone) delete groupToggleState[oldZone];
+                setTimeout(async () => { await loadData(); closeModal('renameZoneModal'); btn.innerHTML = 'บันทึก'; btn.disabled = false; }, 1500);
+            } catch (error) { showToast("เกิดข้อผิดพลาด", true); btn.innerHTML = 'บันทึก'; btn.disabled = false; }
+        };
+
+        function locateUser() {
+            if (!navigator.geolocation) { showToast("เบราว์เซอร์ของคุณไม่รองรับการระบุตำแหน่ง", true); return; }
+            showToast("กำลังค้นหาตำแหน่งของคุณ..."); hideMobileList(); 
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude; const lng = position.coords.longitude; const radius = 100; 
+                    if (userMarker) map.removeLayer(userMarker); if (userCircle) map.removeLayer(userCircle);
+                    const userIcon = L.divIcon({ className: 'custom-user-icon', html: `<div class="w-4 h-4 bg-blue-500 border-2 border-white rounded-full shadow-[0_0_10px_rgba(59,130,246,0.8)] animate-pulse"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+                    userMarker = L.marker([lat, lng], {icon: userIcon, zIndexOffset: 1000}).addTo(map); userMarker.bindPopup('<div class="text-sm font-medium text-blue-600">ตำแหน่งปัจจุบันของคุณ</div>');
+                    userCircle = L.circle([lat, lng], { color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.15, weight: 2, radius: radius }).addTo(map);
+                    map.flyTo([lat, lng], 16); showToast("ระบุตำแหน่งสำเร็จ");
+                },
+                (error) => { showToast(error.code === 1 ? "กรุณาอนุญาต Location" : "ไม่สามารถระบุตำแหน่งได้", true); }, { enableHighAccuracy: true }
+            );
+        }
+
+        function closeModal(modalId) { document.getElementById(modalId).classList.add('hidden'); }
+
+        let toastTimeout;
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerHTML = isError ? `<i class="fa-solid fa-circle-xmark text-red-400"></i> ${message}` : `<i class="fa-solid fa-circle-check text-emerald-400"></i> ${message}`;
+            toast.className = `fixed top-4 right-4 text-white px-4 py-3 rounded-lg shadow-xl transform transition-transform duration-300 z-[40000] ${isError ? 'bg-red-800' : 'bg-gray-800'}`;
+            toast.classList.remove('translate-y-[-150%]'); clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => toast.classList.add('translate-y-[-150%]'), 3500);
+        }
+        
+        document.getElementById('adminPassword').addEventListener('keypress', function (e) { if (e.key === 'Enter') verifyPassword(); });
+
+        // ======================= ระบบข้อเสนอแนะและคำติชม =======================
+
+        function openFeedbackModal(e) {
+            if (wasFloatDragged) {
+                if (e) e.preventDefault();
+                return;
+            }
+            // Reset form
+            document.getElementById('fb_name').value = '';
+            document.getElementById('fb_category').selectedIndex = 0;
+            document.getElementById('fb_message').value = '';
+            document.getElementById('star3').checked = true; // default 3 stars
+            document.getElementById('feedbackModal').classList.remove('hidden');
+        }
+
+        async function submitFeedback(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSubmitFeedback');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> กำลังส่ง...';
+            btn.disabled = true;
+
+            const ratingEl = document.querySelector('input[name="fb_rating"]:checked');
+            const payload = {
+                action: 'save_feedback',
+                id: 'fb_' + Date.now(),
+                name: document.getElementById('fb_name').value.trim() || 'ไม่ระบุชื่อ',
+                category: document.getElementById('fb_category').value,
+                message: document.getElementById('fb_message').value.trim(),
+                rating: ratingEl ? parseInt(ratingEl.value) : 3,
+                date: getThailandDateString() + ' ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
+            };
+
+            if (!GAS_URL) {
+                // Mock mode
+                setTimeout(() => {
+                    feedbackData.unshift(payload);
+                    updateFeedbackBadge();
+                    closeModal('feedbackModal');
+                    showFeedbackThankYou();
+                    btn.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i> ส่งข้อเสนอแนะ';
+                    btn.disabled = false;
+                }, 800);
+                return;
+            }
+
+            try {
+                await fetch(GAS_URL, {
+                    method: 'POST', mode: 'no-cors', cache: 'no-cache',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                closeModal('feedbackModal');
+                showFeedbackThankYou();
+                // โหลดข้อมูลใหม่จาก Google Sheet หลังบันทึก
+                setTimeout(async () => { await loadData(); }, 2000);
+            } catch (error) {
+                showToast('เกิดข้อผิดพลาดในการส่งข้อมูล', true);
+            } finally {
+                btn.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i> ส่งข้อเสนอแนะ';
+                btn.disabled = false;
+            }
+        }
+
+        function showFeedbackThankYou() {
+            showToast('ขอบคุณสำหรับข้อเสนอแนะของคุณ! 🙏');
+        }
+
+        // --- ระบบจัดการข้อเสนอแนะ (Admin) ---
+        function openFeedbackAdmin() {
+            renderFeedbackList();
+            document.getElementById('feedbackAdminModal').classList.remove('hidden');
+        }
+
+        function updateFeedbackBadge() {
+            const badge = document.getElementById('feedbackBadge');
+            if (!badge) return;
+            if (feedbackData.length > 0) {
+                badge.innerText = feedbackData.length;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function renderFeedbackList() {
+            const container = document.getElementById('feedbackListContainer');
+            const searchQuery = (document.getElementById('feedbackSearchInput')?.value || '').toLowerCase();
+            const filterCat = document.getElementById('feedbackFilterCategory')?.value || 'all';
+
+            let filtered = feedbackData.filter(fb => {
+                const matchSearch = !searchQuery || 
+                    (fb.name || '').toLowerCase().includes(searchQuery) ||
+                    (fb.message || '').toLowerCase().includes(searchQuery) ||
+                    (fb.category || '').toLowerCase().includes(searchQuery);
+                const matchCat = filterCat === 'all' || fb.category === filterCat;
+                return matchSearch && matchCat;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = '<div class="text-center text-gray-500 py-10"><i class="fa-regular fa-comment-dots text-4xl mb-3 text-gray-300 block"></i>ยังไม่มีข้อเสนอแนะ</div>';
+                document.getElementById('feedbackCount').innerText = 'รวม 0 รายการ';
+                document.getElementById('feedbackAvgRating').innerText = '-';
+                return;
+            }
+
+            const categoryColors = {
+                'ข้อเสนอแนะ': { border: '#6366f1', bg: '#eef2ff', text: '#4338ca', emoji: '💡' },
+                'คำติชม':     { border: '#0ea5e9', bg: '#f0f9ff', text: '#0369a1', emoji: '💬' },
+                'แจ้งปัญหา':  { border: '#f59e0b', bg: '#fffbeb', text: '#b45309', emoji: '⚠️' },
+                'ชมเชย':      { border: '#10b981', bg: '#ecfdf5', text: '#047857', emoji: '🌟' },
+                'อื่นๆ':      { border: '#6b7280', bg: '#f9fafb', text: '#374151', emoji: '📌' }
+            };
+
+            let html = '';
+            filtered.forEach((fb, idx) => {
+                const cat = categoryColors[fb.category] || categoryColors['อื่นๆ'];
+                const stars = '★'.repeat(fb.rating || 0) + '☆'.repeat(5 - (fb.rating || 0));
+                html += `
+                    <div class="feedback-card bg-white p-4 rounded-xl mb-3 border border-gray-100 shadow-sm" style="border-left-color: ${cat.border}">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="flex items-center gap-2">
+                                <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold" style="background: ${cat.bg}; color: ${cat.text}">
+                                    ${(fb.name || 'ไม่ระบุ').charAt(0).toUpperCase()}
+                                </div>
+                                <div>
+                                    <div class="font-semibold text-gray-800 text-sm">${fb.name || 'ไม่ระบุชื่อ'}</div>
+                                    <div class="text-[11px] text-gray-400"><i class="fa-regular fa-clock mr-1"></i>${fb.date || '-'}</div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-bold px-2 py-1 rounded-full" style="background: ${cat.bg}; color: ${cat.text}">${cat.emoji} ${fb.category}</span>
+                                <button onclick="promptDeleteFeedback('${fb.id}')" class="text-red-400 hover:text-red-600 hover:bg-red-50 w-7 h-7 rounded flex items-center justify-center transition" title="ลบ"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                            </div>
+                        </div>
+                        <p class="text-gray-700 text-sm leading-relaxed pl-11 whitespace-pre-line">${fb.message}</p>
+                        <div class="mt-2 pl-11"><span class="text-amber-400 text-sm tracking-widest" title="${fb.rating}/5 คะแนน">${stars}</span></div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+
+            document.getElementById('feedbackCount').innerText = `รวม ${filtered.length} รายการ`;
+
+            // คำนวณค่าเฉลี่ย
+            const totalRating = filtered.reduce((sum, fb) => sum + (fb.rating || 0), 0);
+            const avgRating = (totalRating / filtered.length).toFixed(1);
+            document.getElementById('feedbackAvgRating').innerText = avgRating + ' / 5';
+        }
+
+        function promptDeleteFeedback(id) {
+            itemToDelete = id;
+            isDeletingPopup = false;
+            document.getElementById('confirmText').innerText = 'คุณต้องการลบข้อเสนอแนะนี้ใช่หรือไม่?';
+            document.getElementById('confirmModal').classList.remove('hidden');
+            document.getElementById('confirmDeleteBtn').onclick = async function() {
+                closeModal('confirmModal');
+
+                if (!GAS_URL) {
+                    // Mock mode
+                    feedbackData = feedbackData.filter(fb => fb.id != id);
+                    renderFeedbackList();
+                    updateFeedbackBadge();
+                    showToast('ลบข้อเสนอแนะสำเร็จ');
+                    return;
+                }
+
+                showToast('กำลังลบข้อเสนอแนะ...');
+                try {
+                    await fetch(GAS_URL, {
+                        method: 'POST', mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'delete_feedback', id: id })
+                    });
+                    showToast('ลบข้อเสนอแนะสำเร็จ กำลังอัปเดต...');
+                    setTimeout(async () => { await loadData(); renderFeedbackList(); updateFeedbackBadge(); }, 2000);
+                } catch(e) {
+                    showToast('ลบไม่สำเร็จ กรุณาลองใหม่', true);
+                }
+            };
+        }
+    </script>
+</body>
+</html>
